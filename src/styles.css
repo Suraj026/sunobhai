@@ -1,0 +1,44 @@
+:root {
+  background: #f5f6ee;
+  color: #1b2c22;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-inline-size: 40rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 12vw, 7rem) 1.25rem;
+}
+
+h1 {
+  margin: 0 0 0.5rem;
+  font-size: clamp(2rem, 9vw, 4rem);
+  line-height: 1.1;
+}
+
+p {
+  margin: 0 0 1.5rem;
+}
+
+a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: max(3rem, 48px);
+  border-radius: 0.5rem;
+  padding-inline: 1rem;
+  background: #245a3c;
+  color: #fff;
+  font-weight: 600;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+}
+
+a:focus-visible {
+  outline: 0.15rem solid #1b2c22;
+  outline-offset: 0.2rem;
+}

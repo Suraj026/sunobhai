@@ -1,0 +1,6 @@
+/docs/
+/.superpowers/
+/.vercel/
+/package-lock.json
+/playwright-report/
+/test-results/
