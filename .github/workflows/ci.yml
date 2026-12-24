@@ -21,3 +21,12 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run verify
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.10
+      - run: npm run test:backend
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - run: supabase db start
+      - run: npm run test:db

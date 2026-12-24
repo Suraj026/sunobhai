@@ -5,7 +5,7 @@ import { join } from "node:path";
 const secretPatterns = [
   [
     "private environment assignment",
-    /\b(?:VITE_[A-Z0-9_]*(?:API_?KEY|SECRET|TOKEN|PASSWORD|PRIVATE_?KEY|SERVICE_ROLE|DEMO_CODE)[A-Z0-9_]*|SARVAM_API_KEY|SUPABASE_SERVICE_ROLE_KEY)\b["']?\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[A-Z0-9][A-Z0-9_./+=-]{7,})/i,
+    /\b(?:VITE_[A-Z0-9_]*(?:API_?KEY|SECRET|TOKEN|PASSWORD|PRIVATE_?KEY|SERVICE_ROLE|DEMO_CODE)[A-Z0-9_]*|DEMO_CODE|SARVAM_API_KEY|SUPABASE_DB_PASSWORD|SUPABASE_SERVICE_ROLE_KEY)\b["']?\s*[:=]\s*(?:"[^"\r\n]+"|'[^'\r\n]+'|[A-Z0-9][A-Z0-9_./+=-]{7,})/i,
   ],
   [
     "GitHub token",

@@ -17,7 +17,9 @@
     "test:e2e": "playwright test",
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:bundle": "npm run build && node scripts/check-secrets.mjs --bundle",
-    "verify": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:secrets && npm audit --audit-level=high && npm run check:bundle && npm run test:e2e && git diff --check && git diff --cached --check"
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm test && npm run check:secrets && npm audit --audit-level=high && npm run check:bundle && npm run test:e2e && git diff --check && git diff --cached --check",
+    "test:db": "bash supabase/tests/quota.sh",
+    "test:backend": "deno check supabase/functions/command/index.ts supabase/functions/speak/index.ts && deno test --coverage=test-results/deno --clean --coverage-threshold=90 supabase/functions"
   },
   "dependencies": {
     "react": "^19.2.0",

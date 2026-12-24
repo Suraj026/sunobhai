@@ -49,6 +49,8 @@ test.each([
     "private Vite assignment",
     ["VITE_", "SARVAM_API_KEY", "=", "synthetic-fake-value"],
   ],
+  ["demo code", ["DEMO_CODE", "=", "synthetic-fake-value"]],
+  ["database password", ["SUPABASE_DB_PASSWORD", "=", "synthetic-fake-value"]],
   ["GitHub token", ["ghp", "_", "a".repeat(36)]],
   ["AWS access key", ["AK", "IA", "A".repeat(16)]],
   ["Supabase secret key", ["sb", "_secret_", "a".repeat(30)]],
