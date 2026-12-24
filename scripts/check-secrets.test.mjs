@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,34 @@ beforeEach(() => {
 });
 
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+const value = "synthetic-staged-credential";
+const secret = `VITE_SARVAM_API_KEY=${value}`;
+
+test.each([
+  ["cleaned working copy", secret, "clean", 1],
+  ["removed working copy", secret, null, 1],
+  ["unstaged secret", "clean", secret, 1],
+  ["clean staged file", "clean", "clean", 0],
+])("checks staged and local files (%s)", (_label, staged, local, status) => {
+  const options = {
+    cwd: directory,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH },
+  };
+  const file = "demo config.txt";
+  const path = join(directory, file);
+  execFileSync("git", ["init", "-q"], options);
+  writeFileSync(path, staged);
+  execFileSync("git", ["update-index", "--add", "--", file], options);
+  if (local === null) rmSync(path);
+  else writeFileSync(path, local);
+
+  const result = spawnSync(process.execPath, [scanner], options);
+  expect(result.status).toBe(status);
+  if (status === 1) expect(result.stderr).toContain(file);
+  expect(result.stderr).not.toContain(value);
+});
 
 test.each([
   [

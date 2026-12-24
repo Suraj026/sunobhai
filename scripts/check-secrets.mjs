@@ -21,17 +21,34 @@ if (bundle && !lstatSync("dist/index.html").isFile()) {
   throw new Error("Missing built index.html");
 }
 
+function gitPaths(...args) {
+  return execFileSync("git", [...args, "-z"], { encoding: "utf8" })
+    .split("\0")
+    .filter(Boolean);
+}
+
+function findSecret(contents) {
+  return secretPatterns.find(([, pattern]) => pattern.test(contents));
+}
+
 const files = bundle
   ? readdirSync("dist", { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => join(entry.parentPath, entry.name))
-  : execFileSync(
-      "git",
-      ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-      { encoding: "utf8" },
-    )
-      .split("\0")
-      .filter(Boolean);
+  : gitPaths("ls-files", "--cached", "--others", "--exclude-standard");
+
+const staged = new Set(
+  bundle
+    ? []
+    : gitPaths(
+        "diff",
+        "--cached",
+        "--name-only",
+        "--no-renames",
+        "--diff-filter=AMT",
+        "--ignore-submodules=all",
+      ),
+);
 
 for (const file of new Set(files)) {
   if (/(?:^|\/)\.env(?:\.|$)/.test(file)) {
@@ -40,10 +57,18 @@ for (const file of new Set(files)) {
     continue;
   }
 
-  if (!lstatSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+  let match;
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
+    match = findSecret(readFileSync(file, "utf8"));
+  }
 
-  const contents = readFileSync(file, "utf8");
-  const match = secretPatterns.find(([, pattern]) => pattern.test(contents));
+  if (!match && staged.has(file)) {
+    const contents = execFileSync("git", ["cat-file", "blob", ":0:" + file], {
+      encoding: "utf8",
+      maxBuffer: Infinity,
+    });
+    match = findSecret(contents);
+  }
   if (match) {
     console.error("Possible " + match[0] + " in " + JSON.stringify(file));
     process.exitCode = 1;
