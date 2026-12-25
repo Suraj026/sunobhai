@@ -1,10 +1,10 @@
-# SunoBhai
+# FitRaho
 
 ## Objective
 
-Build a mobile-first gym companion that helps beginners in India complete and track workouts in their preferred language. During a session, you can speak a rep count or ask to adapt a routine when equipment is busy or time is short. You confirm changes on screen before the app saves them.
+FitRaho is a mobile-first gym companion for beginners in India. Its coach, SunoBhai, is designed to help people log sets and adapt a workout in their preferred language. Workout changes are reviewed on screen before confirmation.
 
-## Architecture
+## Voice demo architecture
 
 1. **Browser.** The Vercel-hosted React and Vite client records up to 10 seconds, converts the clip to 16 kHz mono PCM WAV, and sends it to `/command`.
 2. **Command.** The Supabase Edge Function checks the demo code and recording. It reserves quota in Postgres before each Sarvam call, then returns the transcript and a validated rep count.
@@ -20,10 +20,11 @@ The browser holds the demo code in memory. Supabase holds the Sarvam key and ser
 
 ## Current status
 
+- **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data, temporary workout history, and simulated microphone feedback.
 - **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
 - **Verified on phones.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
-- **Still to verify.** Separate Wi-Fi and mobile-data timings, microphone release, and Record-to-interrupt behavior on both phones.
-- **Planned.** A workout engine, routine adjustments, set logging, and local workout history.
+- **Task 3 closed.** Phone testing showed similar latency on Wi-Fi and mobile data. Checks for microphone release and tapping Record to interrupt speech on both phones carry forward to the full voice interface.
+- **Planned.** A workout engine, persistent history, and live voice coaching in the workout interface.
 
 ## Try the voice demo
 
@@ -45,7 +46,9 @@ npm ci
 npm run start -- --host localhost --port 5173 --strictPort
 ```
 
-Open [localhost:5173/voice-test](http://localhost:5173/voice-test). This origin can reach the configured hosted backend with a valid demo code and available provider quota. For local tests without paid calls, use the suites below.
+Open FitRaho and select **Explore demo → Start workout** to try the sample routine. Use **Log set** or **Adjust workout**, then confirm the change. **Pain / Stop session** ends the session and stays in effect if you go back or reload in the same tab. [Open the local workout demo](http://localhost:5173/)
+
+The local voice test can reach the configured hosted backend with a valid demo code and available provider quota. [Open the local voice test](http://localhost:5173/voice-test)
 
 ### Use your own backend
 
