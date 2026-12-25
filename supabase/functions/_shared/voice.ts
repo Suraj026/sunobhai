@@ -1,3 +1,4 @@
+import { sarvam } from "./sarvam.ts";
 import { parseCommand, parseSpeech } from "./input.ts";
 
 type Endpoint = "command" | "speak";
@@ -5,7 +6,7 @@ type Command = Awaited<ReturnType<typeof parseCommand>>;
 type Speech = Awaited<ReturnType<typeof parseSpeech>>;
 export interface Provider {
   transcribe(
-    audio: Uint8Array,
+    audio: Uint8Array<ArrayBuffer>,
     locale: Command["locale"],
     signal: AbortSignal,
   ): Promise<string>;
@@ -93,7 +94,10 @@ async function readInput(endpoint: Endpoint, req: Request) {
 export async function handle(
   endpoint: Endpoint,
   req: Request,
-  config = settings(),
+  config: ReturnType<typeof settings> & { sarvamKey?: string } = {
+    ...settings(),
+    sarvamKey: Deno.env.get("SARVAM_API_KEY"),
+  },
   provider?: Provider,
 ) {
   const headers = new Headers({ "Cache-Control": "no-store", Vary: "Origin" });
@@ -120,6 +124,7 @@ export async function handle(
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(12000)]);
     await reserve(endpoint, config, signal);
     if (config.dailyLimit === 0) return fail(402, "budget_exhausted");
+    if (!provider && config.sarvamKey) provider = sarvam(config.sarvamKey);
     if (!provider) return fail(503, "unavailable");
     await reserve("provider", config, signal);
     if ("audio" in input) {

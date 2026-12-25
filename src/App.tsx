@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from "react-router";
+import { VoiceTest } from "./voice/VoiceTest";
 
 const routes = [
   ["/onboarding", "Onboarding"],
@@ -13,6 +14,7 @@ export function App() {
   return (
     <main>
       <Routes>
+        <Route path="/voice-test" element={<VoiceTest />} />
         <Route
           path="/"
           element={

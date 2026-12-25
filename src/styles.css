@@ -42,3 +42,22 @@ a:focus-visible {
   outline: 0.15rem solid #1b2c22;
   outline-offset: 0.2rem;
 }
+
+label {
+  display: block;
+  margin-block-end: 1rem;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  min-block-size: 3rem;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+
+button {
+  padding-inline: 1rem;
+  margin: 0 0.5rem 1rem 0;
+}

@@ -392,3 +392,210 @@ Deno.test("preserves case in multipart boundaries", async () => {
   });
   assert.equal((await context.send("command", req)).status, 200);
 });
+
+for (const [name, inputs] of [
+  [
+    "wav_rejects_invalid_length",
+    [new Uint8Array(), wav(0), wav().slice(0, 45), wav(4).slice(0, 46)],
+  ],
+  [
+    "wav_rejects_wrong_format",
+    [wav().fill(2, 22, 23), wav().fill(8, 34, 35), wav().fill(0, 0, 4)],
+  ],
+  ["wav_rejects_over_10_seconds", [wav(160001)]],
+] as const) {
+  Deno.test(name, async () => {
+    using context = fixture();
+    for (const bytes of inputs)
+      assert.equal(
+        (await context.send("command", post(command(bytes)))).status,
+        400,
+      );
+    assert.deepEqual(context.events, []);
+  });
+}
+
+function sarvamFixture() {
+  const context = fixture();
+  const quota = globalThis.fetch;
+  const requests: Request[] = [];
+  const responses: unknown[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith(context.settings.url)) return quota(url, init);
+    requests.push(new Request(url, init));
+    const data = responses.shift();
+    return data instanceof Response ? data : Response.json(data);
+  };
+  const config = { ...context.settings, sarvamKey: "test-only" };
+  return {
+    ...context,
+    requests,
+    responses,
+    command: (locale = "hi-IN") => {
+      const data = command();
+      data.set("locale", locale);
+      return handle("command", post(data), config);
+    },
+    speech: (locale = "en-IN") =>
+      handle(
+        "speak",
+        post(JSON.stringify({ ...phrase, phraseId: "reps_heard", locale })),
+        config,
+      ),
+  };
+}
+
+function completion(intent: unknown) {
+  return {
+    choices: [
+      { finish_reason: "stop", message: { content: JSON.stringify(intent) } },
+    ],
+  };
+}
+
+Deno.test(
+  "validated WAV reaches Saaras and a bounded Conversations schema after quota",
+  async () => {
+    using context = sarvamFixture();
+    const intent = { type: "log_set", reps: 12 };
+    context.responses.push({ transcript: "12 reps" }, completion(intent));
+    const res = await context.command();
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      requestId: "test-1",
+      transcript: "12 reps",
+      intent,
+    });
+    assert.deepEqual(context.events, ["command", "provider", "provider"]);
+    const [stt, chat] = context.requests;
+    for (const req of context.requests) {
+      assert.equal(req.headers.get("api-subscription-key"), "test-only");
+      assert(!req.headers.has("x-demo-code"));
+      assert.equal(req.redirect, "error");
+      assert.equal(req.method, "POST");
+    }
+    assert.equal(stt.url, "https://api.sarvam.ai/speech-to-text");
+    const data = await stt.formData();
+    assert.equal(data.get("model"), "saaras:v4");
+    assert.equal(data.get("mode"), "codemix");
+    assert.equal(data.get("language_code"), "hi-IN");
+    const file = data.get("file");
+    assert(file instanceof File);
+    assert.equal(file.type, "audio/wav");
+    assert.deepEqual(new Uint8Array(await file.arrayBuffer()), wav());
+    assert.equal(chat.url, "https://api.sarvam.ai/v2/chat/completions");
+    const body = await chat.json();
+    assert.equal(body.model, "sarvam-105b-conversations");
+    assert.deepEqual(body.messages[1], { role: "user", content: "12 reps" });
+    assert.equal(body.response_format.type, "json_schema");
+    assert.equal(body.response_format.json_schema.strict, true);
+    assert.equal(
+      body.response_format.json_schema.schema.additionalProperties,
+      false,
+    );
+    assert(body.max_tokens <= 128);
+    context.responses.push(
+      { transcript: "something else" },
+      completion({ type: "unsupported", reps: null }),
+    );
+    assert.equal(
+      (await (await context.command()).json()).intent.type,
+      "unsupported",
+    );
+  },
+);
+
+Deno.test(
+  "Bulbul returns decoded WAV for each localized readback",
+  async () => {
+    using context = sarvamFixture();
+    for (const [locale, transcript] of Object.entries({
+      "en-IN": "12 reps",
+      "hi-IN": "मैंने 12 reps किए",
+      "gu-IN": "મેં 12 રેપ કર્યા",
+      "mr-IN": "मी 12 रेप केले",
+      "ta-IN": "12 முறை செய்தேன்",
+    })) {
+      const intent = { type: "log_set", reps: 12 };
+      context.responses.push({ transcript }, completion(intent));
+      const result = await context.command(locale);
+      assert.deepEqual(await result.json(), {
+        requestId: "test-1",
+        transcript,
+        intent,
+      });
+      const data = await context.requests.at(-2)!.formData();
+      assert.equal(data.get("language_code"), locale);
+      const chat = await context.requests.at(-1)!.json();
+      assert.equal(chat.messages[1].content, transcript);
+      context.responses.push({
+        audios: [Buffer.from(wav()).toString("base64")],
+      });
+      const res = await context.speech(locale);
+      assert.equal(res.status, 200);
+      assert.deepEqual(await res.bytes(), wav());
+      const req = context.requests.at(-1)!;
+      assert.equal(req.url, "https://api.sarvam.ai/text-to-speech");
+      const body = await req.json();
+      assert.equal(body.model, "bulbul:v4-flash");
+      assert.equal(body.language_code, locale);
+      assert.match(body.text, /12/);
+      assert(!body.text.includes("logged"));
+      assert(body.speaker);
+    }
+  },
+);
+
+Deno.test(
+  "rejects malformed or truncated Sarvam results without leaking data or retrying",
+  async () => {
+    using context = sarvamFixture();
+    for (const response of [
+      {},
+      { transcript: 123 },
+      new Response("private", { status: 429 }),
+    ]) {
+      context.responses.push(response);
+      assert.equal((await context.command()).status, 503);
+      assert.equal(context.requests.splice(0).length, 1);
+    }
+    for (const response of [
+      {},
+      {
+        choices: [
+          {
+            finish_reason: "length",
+            message: { content: '{"type":"log_set","reps":12}' },
+          },
+        ],
+      },
+      { choices: [{ finish_reason: "stop", message: { content: "private" } }] },
+      { choices: { 0: completion({ type: "log_set", reps: 1 }).choices[0] } },
+      ...[
+        null,
+        {},
+        { type: "exercise", reps: 1 },
+        { type: "unsupported", reps: 12 },
+        { type: "log_set", reps: 8, extra: true },
+        ...[0, 101, 1.1, null, "8"].map((reps) => ({ type: "log_set", reps })),
+      ].map(completion),
+    ]) {
+      context.responses.push({ transcript: "private" }, response);
+      const res = await context.command();
+      assert.equal(res.status, 503);
+      assert.deepEqual(await res.json(), { error: "unavailable" });
+      assert.equal(context.requests.splice(0).length, 2);
+    }
+    for (const response of [
+      {},
+      { audios: "bad" },
+      { audios: [42] },
+      { audios: ["!"] },
+      { audios: [btoa("private".repeat(10))] },
+    ]) {
+      context.responses.push(response);
+      assert.equal((await context.speech()).status, 503);
+    }
+    assert.doesNotMatch(context.logs.join(), /private|test-only/);
+  },
+);

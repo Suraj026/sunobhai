@@ -21,8 +21,8 @@ export function validateWav(bytes: Uint8Array) {
   );
 }
 
-const locales = ["en-IN", "hi-IN", "gu-IN", "mr-IN", "ta-IN"] as const;
-type Locale = (typeof locales)[number];
+export const locales = ["en-IN", "hi-IN", "gu-IN", "mr-IN", "ta-IN"] as const;
+export type Locale = (typeof locales)[number];
 function isLocale(value: unknown): value is Locale {
   return locales.some((code) => code === value);
 }
@@ -85,27 +85,52 @@ const repsLogged = {
   "ta-IN": "முறைகள் பதிவாகின",
 };
 
+function isRepCount(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= 100
+  );
+}
+
+export function parseIntent(value: unknown) {
+  if (hasExactKeys(value, ["type", "reps"])) {
+    if (value.type === "log_set" && isRepCount(value.reps))
+      return { type: value.type, reps: value.reps } as const;
+    if (value.type === "unsupported" && value.reps === null)
+      return { type: value.type, reps: null } as const;
+  }
+  throw new Error();
+}
+
+export function readback(locale: Locale, reps: number) {
+  return {
+    "en-IN": `I heard ${reps} ${reps === 1 ? "rep" : "reps"}.`,
+    "hi-IN": `मैंने ${reps} रेप सुने।`,
+    "gu-IN": `મેં ${reps} રેપ સાંભળ્યા.`,
+    "mr-IN": `मी ${reps} रेप ऐकले.`,
+    "ta-IN": `${reps} முறை என்று கேட்டேன்.`,
+  }[locale];
+}
+
 export async function parseSpeech(body: Response) {
   const data: unknown = await body.json();
   if (
     !hasExactKeys(data, ["locale", "phraseId", "args"]) ||
     !isLocale(data.locale) ||
-    data.phraseId !== "reps_logged" ||
+    (data.phraseId !== "reps_logged" && data.phraseId !== "reps_heard") ||
     !hasExactKeys(data.args, ["reps"])
   )
     throw new Error();
   const reps = data.args.reps;
-  if (
-    typeof reps !== "number" ||
-    !Number.isInteger(reps) ||
-    reps < 1 ||
-    reps > 100
-  )
-    throw new Error();
+  if (!isRepCount(reps)) throw new Error();
   const text =
-    data.locale === "en-IN" && reps === 1
-      ? "1 rep logged"
-      : `${reps} ${repsLogged[data.locale]}`;
+    data.phraseId === "reps_heard"
+      ? readback(data.locale, reps)
+      : data.locale === "en-IN" && reps === 1
+        ? "1 rep logged"
+        : `${reps} ${repsLogged[data.locale]}`;
   if (text.length > 300) throw new Error();
   return { locale: data.locale, text };
 }
