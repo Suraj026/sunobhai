@@ -51,3 +51,26 @@ test("rejects provider errors, empty audio and incorrect media types", async () 
     ).rejects.toThrow();
   }
 });
+
+test("keeps the deadline active while reading the speech body", async () => {
+  setDemoCode("temporary");
+  const deadline = new AbortController();
+  const timeout = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(deadline.signal);
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => ({
+    ok: true,
+    blob: async () => {
+      deadline.abort(new DOMException("Timed out", "TimeoutError"));
+      options.signal?.throwIfAborted();
+      return new Blob(["audio"], { type: "audio/wav" });
+    },
+  }));
+  try {
+    const speech = requestSpeech("en-IN", "reps_heard", { reps: 8 }, signal);
+    await expect(speech).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(signal.aborted).toBe(false);
+  } finally {
+    timeout.mockRestore();
+  }
+});

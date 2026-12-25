@@ -80,6 +80,7 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
   );
   let audio: Buffer;
   let attempts = 0;
+  let budgetExhausted = false;
   await page.route("**/functions/v1/**", async (route) => {
     const req = route.request();
     expect(req.headers()["x-demo-code"]).toBe("test");
@@ -110,6 +111,13 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
         phraseId: "reps_heard",
         args: { reps: 8 },
       });
+      if (budgetExhausted) {
+        await route.fulfill({
+          status: 402,
+          json: { error: "budget_exhausted" },
+        });
+        return;
+      }
       // A corrupt first clip makes the browser's actual play() promise reject.
       await route.fulfill({
         contentType: "audio/wav",
@@ -166,6 +174,14 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
   await expect
     .poll(() => page.evaluate(() => Reflect.get(window, "track").readyState))
     .toBe("ended");
+  budgetExhausted = true;
+  await button("Record").click();
+  await expect(button("Send")).toBeVisible();
+  await page.waitForTimeout(1200);
+  await button("Send").click();
+  await expect(page.getByRole("status")).toHaveText("Voice budget exhausted.");
+  await expect(page.getByText("I heard 8 reps.")).toBeVisible();
+  await expect(button("Replay")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Demo code")).toHaveValue("");
 });

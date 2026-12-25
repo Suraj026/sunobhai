@@ -4,7 +4,12 @@ import {
   readback,
   type Locale,
 } from "../../supabase/functions/_shared/input";
-import { requestCommand, requestSpeech, setDemoCode } from "./client";
+import {
+  requestCommand,
+  requestSpeech,
+  setDemoCode,
+  VoiceBudgetError,
+} from "./client";
 import { startRecording } from "./recorder";
 
 export function VoiceTest() {
@@ -83,7 +88,15 @@ export function VoiceTest() {
       }
     } catch (error) {
       if (signal.aborted) return;
-      setStatus("Could not play audio. Try Replay.");
+      if (error instanceof VoiceBudgetError) {
+        setStatus(error.message);
+        return;
+      }
+      setStatus(
+        error instanceof DOMException && error.name === "TimeoutError"
+          ? "Speech request timed out. Try Replay."
+          : "Could not play audio. Try Replay.",
+      );
       // Autoplay denial needs play() directly inside the next tap, before any network wait.
       const ready =
         error instanceof DOMException && error.name === "NotAllowedError"
@@ -130,9 +143,14 @@ export function VoiceTest() {
     } catch (error) {
       if (signal.aborted) return;
       setSend(null);
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        setStatus("Voice request timed out. Try again.");
+        return;
+      }
       setStatus(
         error instanceof Error &&
-          error.message.startsWith("Voice request failed")
+          (error instanceof VoiceBudgetError ||
+            error.message.startsWith("Voice request failed"))
           ? error.message
           : "Recording failed. Check microphone access and try again.",
       );

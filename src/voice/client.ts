@@ -4,6 +4,8 @@ import {
 } from "../../supabase/functions/_shared/input";
 
 const base = "https://gdldbyedfyhnjmaxcypu.supabase.co/functions/v1/";
+export class VoiceBudgetError extends Error {}
+
 let demoCode = "";
 export function setDemoCode(code: string) {
   demoCode = code;
@@ -21,10 +23,12 @@ async function post(
     method: "POST",
     headers,
     body,
-    signal,
+    // Give the 12-second server deadline room for upload and response transfer.
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     cache: "no-store",
     redirect: "error",
   });
+  if (res.status === 402) throw new VoiceBudgetError("Voice budget exhausted.");
   if (!res.ok) throw new Error(`Voice request failed (${res.status}).`);
   return res;
 }

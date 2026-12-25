@@ -1,0 +1,100 @@
+# SunoBhai
+
+## Objective
+
+Build a mobile-first gym companion that helps beginners in India complete and track workouts in their preferred language. During a session, you can speak a rep count or ask to adapt a routine when equipment is busy or time is short. You confirm changes on screen before the app saves them.
+
+## Architecture
+
+1. **Browser.** The Vercel-hosted React and Vite client records up to 10 seconds, converts the clip to 16 kHz mono PCM WAV, and sends it to `/command`.
+2. **Command.** The Supabase Edge Function checks the demo code and recording. It reserves quota in Postgres before each Sarvam call, then returns the transcript and a validated rep count.
+3. **Reply.** The browser displays the transcript and the coach’s reply, then asks `/speak` for WAV audio. This Edge Function checks access and quota before synthesis. You can interrupt playback by starting another recording.
+
+| Sarvam product            | Role                                              |
+| ------------------------- | ------------------------------------------------- |
+| Saaras v4                 | Transcribes the recording                         |
+| Sarvam 105B Conversations | Extracts the rep count into a structured response |
+| Bulbul v4 Flash           | Speaks the localized reply as WAV audio           |
+
+The browser holds the demo code in memory. Supabase holds the Sarvam key and service role key on the server. Keep recordings and transcripts out of logs and commits.
+
+## Current status
+
+- **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
+- **Verified on phones.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
+- **Still to verify.** Separate Wi-Fi and mobile-data timings, microphone release, and Record-to-interrupt behavior on both phones.
+- **Planned.** A workout engine, routine adjustments, set logging, and local workout history.
+
+## Try the voice demo
+
+Open the protected preview and sign in to Vercel. Ask the maintainer for the demo code. [Open the voice test](https://sunobhai-task1-1l0al0f4d-suraj-kumars-projects-532502d9.vercel.app/voice-test)
+
+1. Enter the code and pick your language.
+2. Tap **Record**, allow microphone access, and say a rep count such as “I did eight reps” or “Maine aath reps kiye.”
+3. Tap **Send**. If you reach the 10-second limit, the app sends the clip for you. Keep the tab visible through playback.
+4. Tap **Record** during playback to interrupt and start a new turn. Tap **Cancel** to discard it.
+
+Say a number to get a spoken response. A phrase such as “I did push-ups” shows the transcript and asks for a single rep count. If the browser blocks autoplay, tap **Replay** to hear the reply.
+
+## Run locally
+
+Use Node.js 22.12 or later on the 22.x line.
+
+```bash
+npm ci
+npm run start -- --host localhost --port 5173 --strictPort
+```
+
+Open [localhost:5173/voice-test](http://localhost:5173/voice-test). This origin can reach the configured hosted backend with a valid demo code and available provider quota. For local tests without paid calls, use the suites below.
+
+### Use your own backend
+
+Create a Supabase project, sign in with the Supabase CLI, and apply the quota migration before deploying the functions.
+
+```bash
+project_ref=YOUR_SUPABASE_PROJECT_REF
+npx supabase@2.122.1 link --project-ref "$project_ref"
+npx supabase@2.122.1 db push
+npx supabase@2.122.1 functions deploy command --use-api --project-ref "$project_ref"
+npx supabase@2.122.1 functions deploy speak --use-api --project-ref "$project_ref"
+```
+
+Set these Edge Function secrets in your Supabase project.
+
+| Secret                 | Value                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `DEMO_CODE`            | A private code you share with testers                                            |
+| `SARVAM_API_KEY`       | Your Sarvam API key                                                              |
+| `WEB_ORIGIN`           | The exact HTTPS origin of your Vercel deployment, without a trailing slash       |
+| `DAILY_PROVIDER_LIMIT` | Start at `0`. Raise it for a scheduled live test and restore `0` after the test. |
+
+Replace the Supabase project URL in [the voice client](src/voice/client.ts) and in the `connect-src` policy in [vercel.json](vercel.json) before deploying your frontend to Vercel. Set `WEB_ORIGIN` to match the URL you plan to open.
+
+The daily limit counts upstream calls and resets at midnight UTC. A successful turn usually uses three calls. Track credit spend in Sarvam Billing because the call limit does not cap spending across days.
+
+## Verify changes
+
+```bash
+npx playwright install --with-deps chromium webkit
+npm run verify
+```
+
+`npm run verify` runs type checks, lint, formatting, unit tests, an npm audit, secret scans, a production build, and browser tests. The browser tests intercept both voice endpoints.
+
+Run the Edge Function tests with Deno 2.9.10. For the quota tests, install Docker and the PostgreSQL client tools (`psql`, `createdb`, and `dropdb`), then start the local Supabase database.
+
+```bash
+npm run test:backend
+npx supabase@2.122.1 db start
+npm run test:db
+```
+
+## Troubleshoot the demo
+
+| Symptom                        | What to check                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `401`                          | Re-enter the demo code.                                                                                             |
+| `403`                          | Match `WEB_ORIGIN` to the deployed frontend's origin.                                                               |
+| Voice budget exhausted (`402`) | Check `DAILY_PROVIDER_LIMIT` and the calls reserved for the current UTC day.                                        |
+| `429`                          | Wait for the minute rate limit to reset.                                                                            |
+| Request timed out              | Try again after checking the connection. The client allows 15 seconds per request, including the response download. |
