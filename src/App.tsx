@@ -9,13 +9,9 @@ import {
 } from "react-router";
 import type { Locale } from "../supabase/functions/_shared/input";
 import { Action, Title } from "./components/ui";
-import {
-  defaultPreferences,
-  samplePlan,
-  sampleSwap,
-  type Exercise,
-  type SessionStatus,
-} from "./screens/demo";
+import { catalogue } from "./domain/catalogue";
+import type { WorkoutPlan } from "./domain/types";
+import { defaultPlan, type Exercise, type SessionStatus } from "./screens/demo";
 import { Onboarding, Settings, Welcome } from "./screens/Setup";
 import {
   Adjustment,
@@ -53,9 +49,12 @@ export function App() {
   const main = useRef<HTMLElement>(null);
   const lastPath = useRef(pathname);
   const [status, setStatus] = useState(initialStatus);
-  const [exercises, setExercises] = useState<Exercise[]>(samplePlan);
+  const [plan, setPlan] = useState(defaultPlan);
+  const [session, setSession] = useState<{
+    plan: WorkoutPlan;
+    exercises: readonly Exercise[];
+  } | null>(null);
   const [until, setUntil] = useState(0);
-  const [preferences, setPreferences] = useState(defaultPreferences);
   const [locale, setLocale] = useState<Locale>("en-IN");
   const [audio, setAudio] = useState(false);
   const [consent, setConsent] = useState(false);
@@ -66,7 +65,18 @@ export function App() {
     training || ["/", "/onboarding", "/voice-test"].includes(path);
   const pain = status === "pain-stopped";
   const closed = pain || status === "ended";
+  const sessionPlan = session?.plan ?? plan;
+  const exercises: readonly Exercise[] = session?.exercises ?? plan.exercises;
   const current = exercises.find((exercise) => exercise.reps === undefined);
+  const alternative =
+    current?.equipment === "Machines"
+      ? catalogue.exercises.find(
+          (candidate) =>
+            current.alternatives.includes(candidate.id) &&
+            sessionPlan.preferences.equipment.includes(candidate.equipment) &&
+            !exercises.some((exercise) => exercise.id === candidate.id),
+        )
+      : undefined;
 
   useEffect(() => {
     function updateNetwork() {
@@ -86,9 +96,11 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (training)
+    if (training && status === "ready") {
+      setSession({ plan, exercises: plan.exercises });
       setStatus((previous) => (previous === "ready" ? "active" : previous));
-  }, [training]);
+    }
+  }, [training, status, plan]);
 
   function focusContent() {
     const title = main.current?.querySelector("h1[tabindex]");
@@ -116,10 +128,10 @@ export function App() {
   }
 
   function clearDemo() {
-    setExercises(samplePlan);
+    setSession(null);
     setUntil(0);
     setStatus((previous) => (previous === "pain-stopped" ? previous : "ready"));
-    setPreferences(defaultPreferences);
+    setPlan(defaultPlan);
     setLocale("en-IN");
     setAudio(false);
     setConsent(false);
@@ -128,10 +140,20 @@ export function App() {
 
   function logSet(reps: number | null) {
     if (closed || !current) return;
-    setExercises((items) =>
-      items.map((item) => (item === current ? { ...item, reps } : item)),
-    );
+    replaceExercise(current, { ...current, reps });
     if (reps !== null) setUntil(Date.now() + 30_000);
+  }
+
+  function replaceExercise(exercise: Exercise, replacement: Exercise) {
+    setSession(
+      (previous) =>
+        previous && {
+          ...previous,
+          exercises: previous.exercises.map((item) =>
+            item === exercise ? replacement : item,
+          ),
+        },
+    );
   }
 
   return (
@@ -190,9 +212,9 @@ export function App() {
             path="/onboarding"
             element={
               <Onboarding
-                preferences={preferences}
+                preferences={plan.preferences}
                 onSave={(value) => {
-                  setPreferences(value);
+                  setPlan(value);
                   navigate("/plan");
                 }}
               />
@@ -204,11 +226,12 @@ export function App() {
               <Today
                 status={status}
                 exercises={exercises}
-                preferences={preferences}
+                targetMinutes={sessionPlan.template.minutes}
+                trainingDays={plan.preferences.days}
               />
             }
           />
-          <Route path="/plan" element={<Plan preferences={preferences} />} />
+          <Route path="/plan" element={<Plan plan={plan} />} />
           <Route
             path="/workout"
             element={
@@ -239,16 +262,11 @@ export function App() {
               ) : (
                 <Adjustment
                   current={current}
-                  hasDumbbells={preferences.equipment.includes("Dumbbells")}
+                  alternative={alternative}
                   onConfirm={(change) => {
                     if (closed || !current) return;
                     if (change === "skip") logSet(null);
-                    else
-                      setExercises((items) =>
-                        items.map((item) =>
-                          item === current ? sampleSwap : item,
-                        ),
-                      );
+                    else if (alternative) replaceExercise(current, alternative);
                     navigate("/workout", { replace: true });
                   }}
                 />
@@ -267,12 +285,13 @@ export function App() {
                 sampleReps={sampleReps}
                 onCorrect={(name, reps) => {
                   if (name === "Sample leg press") setSampleReps(reps);
-                  else
-                    setExercises((items) =>
-                      items.map((item) =>
-                        item.name === name ? { ...item, reps } : item,
-                      ),
+                  else {
+                    const exercise = exercises.find(
+                      (item) => item.name === name,
                     );
+                    if (exercise)
+                      replaceExercise(exercise, { ...exercise, reps });
+                  }
                 }}
               />
             }

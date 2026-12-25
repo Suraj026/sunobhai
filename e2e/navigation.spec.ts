@@ -156,3 +156,58 @@ test("mobile navigation fits large text and retains visible keyboard focus", asy
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
 });
+
+test("onboarding explains unsupported equipment and previews the corrected plan", async ({
+  page,
+}) => {
+  await page.goto("/onboarding");
+  await page.getByLabel("Machines", { exact: true }).uncheck();
+  await page.getByLabel("Dumbbells", { exact: true }).uncheck();
+  await page.getByLabel("Bench", { exact: true }).check();
+  await page.getByLabel("Session duration").selectOption("45");
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await expect(page.getByRole("alert")).toContainText("A bench alone");
+  await expect(page.getByLabel("Session duration")).toHaveValue("45");
+  await page.getByLabel("Dumbbells", { exact: true }).check();
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await expect(page.getByText(/45 min target/)).toBeVisible();
+  await expect(page.getByText(/36 min estimated/)).toBeVisible();
+  await expect(page.getByText(/Awaiting professional review/)).toBeVisible();
+  await expect(page.getByText("Machine chest press")).toHaveCount(0);
+  await page.getByText("Dumbbell floor press", { exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Exercise source" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Go to Today" }).click();
+  await page.getByRole("link", { name: "Start workout" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Dumbbell floor press" }),
+  ).toBeVisible();
+});
+
+test("editing the training week preserves the workout in progress", async ({
+  page,
+}) => {
+  await page.goto("/workout");
+  await page.getByRole("button", { name: "Log set" }).click();
+  await page.getByLabel("Reps", { exact: true }).fill("8");
+  await page.getByRole("button", { name: "Confirm set" }).click();
+  await page.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("link", { name: "View weekly plan" }).click();
+  await page.getByRole("link", { name: "Edit preferences" }).click();
+  await page.getByLabel("Fri", { exact: true }).uncheck();
+  await page.getByLabel("Machines", { exact: true }).uncheck();
+  await page.getByLabel("Session duration").selectOption("20");
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await expect(page.getByText(/20 min target/)).toBeVisible();
+  await page.getByRole("link", { name: "Go to Today" }).click();
+
+  const week = page.getByRole("list", { name: "Training week" });
+  await expect(
+    week.getByRole("listitem").filter({ hasText: "Fri" }),
+  ).toContainText("Rest");
+  await expect(page.getByText("30 min", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Resume workout" }).click();
+  await expect(page.getByRole("heading", { name: "Leg press" })).toBeVisible();
+  await expect(page.getByText("1 of 3 sets logged")).toBeVisible();
+});

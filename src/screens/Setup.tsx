@@ -7,7 +7,14 @@ import {
   Sheet,
   Title,
 } from "../components/ui";
-import { equipment, weekdays, type Preferences } from "./demo";
+import {
+  durations,
+  equipment,
+  weekdays,
+  type Preferences,
+  type WorkoutPlan,
+} from "../domain/types";
+import { generatePlan } from "../domain/workout";
 
 type LanguageProps = { locale: Locale; onLocale: (locale: Locale) => void };
 
@@ -39,7 +46,7 @@ export function Onboarding({
   onSave,
 }: {
   preferences: Preferences;
-  onSave: (preferences: Preferences) => void;
+  onSave: (plan: WorkoutPlan) => void;
 }) {
   const [error, setError] = useState("");
   return (
@@ -55,42 +62,14 @@ export function Onboarding({
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          const days = weekdays.filter((day) =>
-            data.getAll("day").includes(day),
-          );
-          const selectedEquipment = equipment.filter((item) =>
-            data.getAll("equipment").includes(item),
-          );
-          if (data.get("experience") !== "Beginner") {
-            setError(
-              "This demo has a beginner routine. Choose Beginner to preview it.",
-            );
-          } else if (
-            !days.length ||
-            days.length > 3 ||
-            weekdays.some(
-              (day, i) =>
-                days.includes(day) &&
-                days.includes(weekdays[(i + 1) % weekdays.length]),
-            )
-          ) {
-            setError(
-              "Choose one to three training days with a rest day between each.",
-            );
-          } else if (!selectedEquipment.length) {
-            setError("Choose the equipment you have available.");
-          } else if (!selectedEquipment.includes("Machines")) {
-            setError(
-              "The sample routine uses gym machines. Select Machines to preview it.",
-            );
-          } else {
-            onSave({
-              experience: "Beginner",
-              days,
-              duration: String(data.get("duration")),
-              equipment: selectedEquipment,
-            });
-          }
+          const result = generatePlan({
+            experience: String(data.get("experience")),
+            days: data.getAll("day").map(String),
+            duration: String(data.get("duration")),
+            equipment: data.getAll("equipment").map(String),
+          });
+          if (result.ok) onSave(result.plan);
+          else setError(result.message);
         }}
       >
         <div className="split-fields">
@@ -105,7 +84,7 @@ export function Onboarding({
           <label className="field">
             Session duration
             <select name="duration" defaultValue={preferences.duration}>
-              {[20, 30, 45].map((minutes) => (
+              {durations.map((minutes) => (
                 <option key={minutes} value={minutes}>
                   {minutes} minutes
                 </option>

@@ -20,6 +20,7 @@ The browser holds the demo code in memory. Supabase holds the Sarvam key and ser
 
 ## Current status
 
+- **Task 5 complete for the demo.** Onboarding generates beginner plans for 20-, 30-, and 45-minute targets on one to three nonconsecutive days. The preview uses selected machines or dumbbells and shows estimates that include warm-up and rest. The catalogue is for demonstration until a qualified reviewer signs off on exercise guidance and adjustment bounds.
 - **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data, temporary workout history, and simulated microphone feedback.
 - **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
 - **Verified on phones.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
@@ -46,7 +47,7 @@ npm ci
 npm run start -- --host localhost --port 5173 --strictPort
 ```
 
-Open FitRaho and select **Explore demo → Start workout** to try the sample routine. Use **Log set** or **Adjust workout**, then confirm the change. **Pain / Stop session** ends the session and stays in effect if you go back or reload in the same tab. [Open the local workout demo](http://localhost:5173/)
+Open FitRaho and select **Get started**, choose your preferences, and select **Preview plan** to generate a demo routine. Select **Explore demo → Start workout** to try the default routine. Use **Log set** or **Adjust workout**, then confirm the change. **Pain / Stop session** ends the session and stays in effect if you go back or reload in the same tab. [Open the local workout demo](http://localhost:5173/)
 
 The local voice test can reach the configured hosted backend with a valid demo code and available provider quota. [Open the local voice test](http://localhost:5173/voice-test)
 

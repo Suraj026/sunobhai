@@ -7,16 +7,13 @@ import {
   Title,
 } from "../components/ui";
 import {
-  readReps,
-  samplePlan,
-  sampleSwap,
   weekdays,
-  type Exercise,
-  type Preferences,
-  type SessionStatus,
-} from "./demo";
+  type Exercise as CatalogueExercise,
+  type WorkoutPlan,
+} from "../domain/types";
+import { readReps, type Exercise, type SessionStatus } from "./demo";
 
-function TrainingWeek({ days }: { days: string[] }) {
+function TrainingWeek({ days }: { days: readonly string[] }) {
   return (
     <ul className="week" role="list" aria-label="Training week">
       {weekdays.map((day) => {
@@ -35,11 +32,13 @@ function TrainingWeek({ days }: { days: string[] }) {
 export function Today({
   status,
   exercises,
-  preferences,
+  targetMinutes,
+  trainingDays,
 }: {
   status: SessionStatus;
-  exercises: Exercise[];
-  preferences: Preferences;
+  exercises: readonly Exercise[];
+  targetMinutes: number;
+  trainingDays: readonly string[];
 }) {
   const count = exercises.filter(
     (exercise) => typeof exercise.reps === "number",
@@ -54,7 +53,7 @@ export function Today({
           <h2>Full body strength</h2>
           <ul className="session-facts">
             <li>
-              <strong>{preferences.duration} min</strong> target
+              <strong>{targetMinutes} min</strong> target
             </li>
             <li>
               <strong>{exercises.length}</strong> exercises
@@ -85,20 +84,22 @@ export function Today({
             View weekly plan
           </Action>
         </div>
-        <TrainingWeek days={preferences.days} />
+        <TrainingWeek days={trainingDays} />
       </section>
       <section className="next-up">
         <h2>In this workout</h2>
         <ol className="exercise-list workout-list" role="list">
           {exercises.map((exercise, index) => (
-            <li key={exercise.name}>
+            <li key={exercise.id}>
               <strong>
                 <span className="exercise-order" aria-hidden="true">
                   {index + 1}
                 </span>
                 {exercise.name}
               </strong>
-              <span>{exercise.focus}</span>
+              <span>
+                {exercise.movement === "legs" ? "Lower body" : "Upper body"}
+              </span>
             </li>
           ))}
         </ol>
@@ -107,12 +108,14 @@ export function Today({
   );
 }
 
-export function Plan({ preferences }: { preferences: Preferences }) {
+export function Plan({ plan }: { plan: WorkoutPlan }) {
+  const { template, preferences, exercises, estimatedSeconds } = plan;
   return (
     <>
       <Title>Plan</Title>
       <p className="intro">
-        Review your selected days and the example routine.
+        Demonstration routine for exploring the app. Awaiting professional
+        review.
       </p>
       <section className="card">
         <h2>Training week</h2>
@@ -124,14 +127,29 @@ export function Plan({ preferences }: { preferences: Preferences }) {
       <section className="card">
         <h2>Full body strength</h2>
         <p className="muted">
-          Sample exercises · {preferences.duration} min target
+          {template.minutes} min target · {Math.ceil(estimatedSeconds / 60)} min
+          estimated, including {template.warmupSeconds / 60} min warm-up and
+          rest
         </p>
-        {samplePlan.map((exercise) => (
-          <details key={exercise.name}>
+        {exercises.map((exercise) => (
+          <details key={exercise.id}>
             <summary>{exercise.name}</summary>
             <p>
-              {exercise.equipment} · {exercise.focus} · 1 demo set
+              {exercise.equipmentLabel} · {template.sets}{" "}
+              {template.sets === 1 ? "set" : "sets"} of {template.reps} reps ·{" "}
+              {template.restSeconds}s rest
             </p>
+            <p>
+              {exercise.setup} {exercise.instruction}
+            </p>
+            <a
+              className="button secondary"
+              href={exercise.source}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Exercise source (opens in new tab)
+            </a>
           </details>
         ))}
       </section>
@@ -238,7 +256,7 @@ export function Workout({
   onSet,
   onEnd,
 }: {
-  exercises: Exercise[];
+  exercises: readonly Exercise[];
   until: number;
   offline: boolean;
   consent: boolean;
@@ -256,7 +274,8 @@ export function Workout({
     <>
       <Title>Workout</Title>
       <p className="intro">
-        Full body strength <span aria-hidden="true">/</span> Sample workout
+        Full body strength <span aria-hidden="true">/</span> Demo logging, one
+        sample set per exercise
       </p>
       <div className="workout-grid">
         <section className="card current-exercise">
@@ -266,7 +285,7 @@ export function Workout({
               : "All exercises reviewed"}
           </p>
           <h2>{current?.name ?? "Workout ready to finish"}</h2>
-          {current && <p>{current.equipment}</p>}
+          {current && <p>{current.equipmentLabel}</p>}
           <progress
             value={logged}
             max={exercises.length}
@@ -361,15 +380,15 @@ export function Workout({
 
 export function Adjustment({
   current,
-  hasDumbbells,
+  alternative,
   onConfirm,
 }: {
   current: Exercise | undefined;
-  hasDumbbells: boolean;
+  alternative: CatalogueExercise | undefined;
   onConfirm: (change: "swap" | "skip") => void;
 }) {
   const [skip, setSkip] = useState(false);
-  const canSwap = hasDumbbells && current?.name === samplePlan[0].name;
+  const swap = skip ? undefined : alternative;
   return (
     <>
       <Title>Adjustment</Title>
@@ -380,7 +399,7 @@ export function Adjustment({
         </div>
       ) : (
         <Sheet title="Review a change">
-          {canSwap && (
+          {alternative && (
             <label className="check">
               <input
                 type="checkbox"
@@ -397,20 +416,18 @@ export function Adjustment({
             </div>
             <div>
               <dt>After</dt>
-              <dd>
-                {canSwap && !skip ? sampleSwap.name : "Skip this exercise"}
-              </dd>
+              <dd>{swap?.name ?? "Skip this exercise"}</dd>
             </div>
           </dl>
           <p>
-            {canSwap && !skip
-              ? "The machine is busy in this example. Try a sample dumbbell alternative."
+            {swap
+              ? "The machine is busy in this example. Preview a dumbbell alternative."
               : "This exercise will appear as skipped in your summary."}
           </p>
           <div className="actions">
             <button
               type="button"
-              onClick={() => onConfirm(canSwap && !skip ? "swap" : "skip")}
+              onClick={() => onConfirm(swap ? "swap" : "skip")}
             >
               Confirm change
             </button>
@@ -453,7 +470,7 @@ export function Summary({
   exercises,
   status,
 }: {
-  exercises: Exercise[];
+  exercises: readonly Exercise[];
   status: SessionStatus;
 }) {
   const logged = exercises.filter(
@@ -514,7 +531,7 @@ export function History({
   sampleReps,
   onCorrect,
 }: {
-  exercises: Exercise[];
+  exercises: readonly Exercise[];
   sampleReps: number | null;
   onCorrect: (name: string, reps: number) => void;
 }) {
