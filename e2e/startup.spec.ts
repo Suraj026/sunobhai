@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-test("boots the home screen and can open onboarding", async ({ page }) => {
+test("boots FitRaho and can open onboarding", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "SunoBhai" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "FitRaho" })).toBeVisible();
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: "FitRaho" }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Get started" }).click();
   await expect(page.getByRole("heading", { name: "Onboarding" })).toBeVisible();
 });

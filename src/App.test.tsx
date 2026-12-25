@@ -7,7 +7,7 @@ import { App } from "./App";
 afterEach(cleanup);
 
 test.each([
-  ["/", "SunoBhai"],
+  ["/", "FitRaho"],
   ["/onboarding", "Onboarding"],
   ["/plan", "Plan"],
   ["/workout", "Workout"],
