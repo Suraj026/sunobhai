@@ -1,12 +1,13 @@
-export async function normalizeWav(recording: Blob) {
+export async function normalizeWav(recording: Blob, trimOverrun = false) {
   if (!recording.size)
     throw new DOMException("Empty recording", "EncodingError");
   const context = new OfflineAudioContext(1, 1, 16000);
   const audio = await context.decodeAudioData(await recording.arrayBuffer());
-  if (!audio.length || audio.length > 160000)
+  const length = Math.min(audio.length, 160000);
+  if (!length || (!trimOverrun && length < audio.length))
     throw new DOMException("Invalid recording length", "EncodingError");
 
-  const size = audio.length * 2;
+  const size = length * 2;
   const bytes = new Uint8Array(44 + size);
   const view = new DataView(bytes.buffer);
   const ascii = new TextEncoder();
@@ -26,7 +27,7 @@ export async function normalizeWav(recording: Blob) {
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) =>
     audio.getChannelData(i),
   );
-  for (let i = 0; i < audio.length; i++) {
+  for (let i = 0; i < length; i++) {
     let sum = 0;
     for (const channel of channels) sum += channel[i];
     const sample = Math.max(-1, Math.min(1, sum / channels.length));

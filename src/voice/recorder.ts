@@ -27,6 +27,7 @@ export async function startRecording(
     const recorder = new MediaRecorder(stream, { mimeType });
     const chunks: Blob[] = [];
     let stopped = false;
+    let timeLimitReached = false;
     function stop() {
       if (stopped) return;
       stopped = true;
@@ -49,7 +50,12 @@ export async function startRecording(
       recorder.onstop = async () => {
         stop();
         try {
-          resolve(await normalizeWav(new Blob(chunks, { type: mimeType })));
+          resolve(
+            await normalizeWav(
+              new Blob(chunks, { type: mimeType }),
+              timeLimitReached,
+            ),
+          );
         } catch {
           reject(new DOMException("Cannot decode recording", "EncodingError"));
         }
@@ -61,7 +67,11 @@ export async function startRecording(
       chunks.length = 0;
     });
     recorder.start();
-    const timer = setTimeout(stop, 10000);
+    const timer = setTimeout(() => {
+      // A delayed timer can leave extra samples past the recording limit.
+      timeLimitReached = true;
+      stop();
+    }, 10000);
     signal.addEventListener("abort", cancel, { once: true });
     return { stop, cancel, result };
   } catch (error) {

@@ -407,7 +407,10 @@ export function proposeAction(
   session: WorkoutSession,
   input: Intent | readonly Intent[],
 ): Mutation | { ok: true; proposal: Proposal } {
+  if (input === null || typeof input !== "object")
+    return reject(session, "invalid-intent");
   const intents = "type" in input ? [input] : input;
+  if (!Array.isArray(intents)) return reject(session, "invalid-intent");
   const [intent, ...others] = intents;
   if (
     intent?.type === "pain_stop" ||

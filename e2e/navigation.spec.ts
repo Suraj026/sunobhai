@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("all nine screens open through a manual workout journey", async ({
   page,
 }) => {
+  await page.clock.setFixedTime(Date.now());
   const main = page.getByRole("main");
   const heading = (name: string) =>
     main.getByRole("heading", { name, exact: true });
@@ -33,6 +34,7 @@ test("all nine screens open through a manual workout journey", async ({
   await page.getByLabel("Reps", { exact: true }).fill("9");
   await page.getByRole("button", { name: "Confirm set" }).dblclick();
   await expect(main.getByText("1 of 3 sets logged")).toBeVisible();
+  await expect(main.getByText("1:30", { exact: true })).toBeVisible();
   await expect(
     main.getByRole("status").filter({ hasText: "Rest timer running" }),
   ).toBeVisible();
@@ -104,6 +106,11 @@ test("the microphone exposes recording status and leaves a manual fallback", asy
   await expect(
     page.getByRole("status").filter({ hasText: "Recording (demo)" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Log set" }).click();
+  await page.getByRole("button", { name: "Confirm set" }).click();
+  await expect(page.getByRole("heading", { name: "Leg press" })).toBeVisible();
+  await expect(page.getByText("Recording (demo)")).toHaveCount(0);
+  await page.getByRole("button", { name: "Try microphone" }).click();
   await page.getByRole("button", { name: "Stop recording" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: "Checking demo recording" }),

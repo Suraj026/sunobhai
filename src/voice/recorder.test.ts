@@ -39,8 +39,12 @@ function decoder(length = 2) {
   const decodeAudioData = vi.fn().mockResolvedValue({
     length,
     numberOfChannels: 2,
-    getChannelData: (index: number) =>
-      index ? new Float32Array([0, 1]) : new Float32Array([-1, 1]),
+    getChannelData: (index: number) => {
+      const samples = new Float32Array(length);
+      samples[0] = index ? 0 : -1;
+      samples[1] = 1;
+      return samples;
+    },
   });
   vi.stubGlobal(
     "OfflineAudioContext",
@@ -83,6 +87,22 @@ test("caps capture, releases the mic and includes final MP4 data in mono WAV", a
   expect(validateWav(new Uint8Array(bytes))).toBe(true);
   expect(new DataView(bytes).getInt16(44, true)).toBe(-16384);
   expect(new DataView(bytes).getInt16(46, true)).toBe(32767);
+});
+
+test("automatic stop trims a recording that outlasts the cap", async () => {
+  vi.useFakeTimers();
+  const { tracks } = microphone();
+  decoder(176000);
+  const handle = await startRecording(new AbortController().signal);
+  const [blob] = await Promise.all([
+    handle.result,
+    vi.advanceTimersByTimeAsync(10000),
+  ]);
+  expect(blob.size).toBe(320044);
+  const bytes = await blob.arrayBuffer();
+  expect(validateWav(new Uint8Array(bytes))).toBe(true);
+  expect(new DataView(bytes).getInt16(44, true)).toBe(-16384);
+  for (const track of tracks) expect(track.stop).toHaveBeenCalledOnce();
 });
 
 test.each(["cancel", "abort", "error"] as const)(

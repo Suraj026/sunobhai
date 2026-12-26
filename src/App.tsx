@@ -141,7 +141,8 @@ export function App() {
   function logSet(reps: number | null) {
     if (closed || !current) return;
     replaceExercise(current, { ...current, reps });
-    if (reps !== null) setUntil(Date.now() + 30_000);
+    if (reps !== null)
+      setUntil(Date.now() + sessionPlan.template.restSeconds * 1000);
   }
 
   function replaceExercise(exercise: Exercise, replacement: Exercise) {

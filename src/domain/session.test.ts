@@ -502,6 +502,17 @@ test("empty or competing ordinary commands and unknown set IDs fail without muta
   expect(result.session).toBe(session);
 });
 
+test.each([null, undefined, {}, "pause"])(
+  "rejects invalid top-level intent %j without mutation",
+  (input) => {
+    const session = start();
+    const result = proposeAction(session, input as Intent);
+    if (result.ok) throw new Error("Expected rejection");
+    expect(result.reason).toBe("invalid-intent");
+    expect(result.session).toBe(session);
+  },
+);
+
 test("a proposal owns its set values", () => {
   const session = start();
   const values: SetValues = { reps: 8, load: { kg: 12.5, basis: "stack-kg" } };

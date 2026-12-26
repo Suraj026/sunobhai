@@ -170,7 +170,7 @@ function RestTimer({ until }: { until: number }) {
   return (
     <>
       <p className="rest-clock" aria-hidden="true">
-        0:{String(remaining).padStart(2, "0")}
+        {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
       </p>
       <p className="muted" role="status">
         {remaining
@@ -343,7 +343,11 @@ export function Workout({
           {offline ? (
             <p className="muted">Microphone preview is paused offline.</p>
           ) : (
-            <MicrophonePreview enabled={consent} onEnable={onConsent} />
+            <MicrophonePreview
+              key={current?.id}
+              enabled={consent}
+              onEnable={onConsent}
+            />
           )}
         </div>
       </section>
