@@ -8,7 +8,7 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
   page,
   browserName,
 }) => {
-  test.setTimeout(45000);
+  test.setTimeout(60000);
   await page.addInitScript(
     (tone) => {
       // Linux WebKit lacks MediaRecorder. Feed a synthetic AAC tone through its real decoder.
@@ -85,6 +85,8 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
   let budgetExhausted = false;
   let locale = "en-IN";
   let needsClarification = false;
+  let workoutReply: { transcript: string; intent: object } | undefined;
+  let expectedClarification: string | null = null;
   await page.route("**/functions/v1/**", async (route) => {
     const req = route.request();
     expect(req.headers()["x-demo-code"]).toBe("test");
@@ -102,6 +104,7 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
       expect(validateWav(audio)).toBe(true);
       expect(audio.subarray(44).some((byte) => byte !== 0)).toBe(true);
       expect(data.get("locale")).toBe(locale);
+      expect(data.get("clarification")).toBe(expectedClarification);
       await route.fulfill({
         json: {
           requestId: data.get("requestId"),
@@ -109,6 +112,7 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
           intent: needsClarification
             ? { type: "unsupported", reps: null }
             : { type: "log_set", reps: 8 },
+          ...workoutReply,
         },
       });
     } else {
@@ -293,4 +297,59 @@ test("browser capture, rejected playback, replay and mic interruption", async ({
   ).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Demo code")).toHaveValue("");
+
+  locale = "en-IN";
+  await page.goto("/workout");
+  const voice = page.getByRole("link", { name: "Voice test", exact: true });
+  await expect(voice).toBeVisible();
+  await voice.click();
+  await page.getByLabel("Demo code").fill("test");
+
+  async function say(transcript: string, intent: object) {
+    workoutReply = { transcript, intent };
+    await button("Record").click();
+    await expect(button("Send")).toBeVisible();
+    await page.waitForTimeout(1200);
+    await button("Send").click();
+  }
+
+  await say("log my heavy set at 10 kg on the stack", {
+    type: "log_set",
+    reps: null,
+    difficulty: "heavy",
+    load: { kg: 10, basis: "stack-kg" },
+  });
+  await expect(page.getByText("How many reps did you complete?")).toBeVisible();
+  expectedClarification = '{"intent":"log_set","missing":"reps"}';
+  await say("eight", { type: "log_set", reps: 8 });
+  const confirm = button("Confirm set");
+  await expect(confirm).toBeVisible();
+  await expect(
+    page.getByText("Set 1 · 8 reps · Heavy · 10 kg on the stack", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expectedClarification = null;
+  await button("Cancel").click();
+  await expect(confirm).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to workout" }).click();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
+  await voice.click();
+  await page.getByLabel("Demo code").fill("test");
+  await say("8 reps, very heavy", {
+    type: "log_set",
+    reps: 8,
+    difficulty: "heavy",
+  });
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to workout" }).click();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "1");
+  await voice.click();
+  await page.getByLabel("Demo code").fill("test");
+  await say("8 reps, knee pain", { type: "log_set", reps: 8 });
+  await expect(
+    page.getByRole("heading", { name: "Session stopped" }),
+  ).toBeVisible();
+  await expect(confirm).toHaveCount(0);
 });

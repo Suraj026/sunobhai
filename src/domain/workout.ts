@@ -158,7 +158,7 @@ type OrdinaryIntent =
 
 export type Intent = OrdinaryIntent | { type: "pain_stop" };
 
-type Proposal = Readonly<{
+export type Proposal = Readonly<{
   id: string;
   sessionId: string;
   revision: number;

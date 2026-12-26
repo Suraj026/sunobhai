@@ -10,7 +10,7 @@ import {
 } from "react-router";
 import type { Locale } from "../supabase/functions/_shared/input";
 import { Action, LanguageField, Title } from "./components/ui";
-import { catalogue } from "./domain/catalogue";
+import { catalogue, templates } from "./domain/catalogue";
 import {
   confirmAction,
   correctSet,
@@ -18,6 +18,7 @@ import {
   startSession,
   stopForPain,
   type Intent,
+  type Proposal,
   type WorkoutSession,
 } from "./domain/workout";
 import { translations } from "./i18n";
@@ -61,6 +62,14 @@ function apply(session: WorkoutSession, intent: Intent): WorkoutSession {
     : session;
 }
 
+function afterLog(before: WorkoutSession, logged: WorkoutSession) {
+  return before.exercises.some(
+    ({ id, status }) => status === "planned" && id !== before.currentExerciseId,
+  )
+    ? apply(logged, { type: "advance" })
+    : logged;
+}
+
 export function App() {
   const { pathname } = useLocation();
   const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
@@ -70,6 +79,7 @@ export function App() {
   const startedOnRoute = useRef(false);
   const legacyChecked = useRef(false);
   const [until, setUntil] = useState(0);
+  const [urgentSession, setUrgentSession] = useState<string | null>(null);
   const [offline, setOffline] = useState(() => !navigator.onLine);
   const { snapshot, status: storage, update, retry, canUpdate } = useWorkout();
   const pwa = usePwa();
@@ -90,6 +100,7 @@ export function App() {
   const dedicated =
     training || ["/", "/onboarding", "/voice-test"].includes(path);
   const pain = status === "pain-stopped";
+  const voiceWorkout = path === "/voice-test" && status === "active";
   const closed = pain || status === "ended";
   const exercises: readonly Exercise[] = session
     ? session.exercises.flatMap((instance) => {
@@ -250,17 +261,29 @@ export function App() {
         values: { reps },
         loggedAt: new Date().toISOString(),
       });
-      return current.exercises.some(
-        ({ id, status }) =>
-          status === "planned" && id !== current.currentExerciseId,
-      )
-        ? apply(logged, { type: "advance" })
-        : logged;
+      return afterLog(current, logged);
     });
     const instance = session.exercises.find(
       ({ id }) => id === session.currentExerciseId,
     );
     if (instance) setUntil(Date.now() + instance.restSeconds * 1000);
+  }
+
+  function confirmVoice(proposal: Proposal) {
+    if (!session) return;
+    const result = confirmAction(session, proposal);
+    if (!result.ok) return;
+    const logged = proposal.intent.type === "log_set";
+    changeSession((current) => {
+      const confirmed = confirmAction(current, proposal);
+      return logged && confirmed.ok
+        ? afterLog(current, confirmed.session)
+        : confirmed.session;
+    });
+    const exercise = session.exercises.find(
+      ({ id }) => id === proposal.exerciseId,
+    );
+    if (logged && exercise) setUntil(Date.now() + exercise.restSeconds * 1000);
   }
 
   function resumeWorkout() {
@@ -315,7 +338,11 @@ export function App() {
         id="content"
         ref={main}
         tabIndex={-1}
-        className={training && session && !closed ? "with-pain-bar" : undefined}
+        className={
+          (training || voiceWorkout) && session && !closed
+            ? "with-pain-bar"
+            : undefined
+        }
       >
         {path !== "/voice-test" && (
           <p
@@ -499,7 +526,27 @@ export function App() {
           />
           <Route
             path="/voice-test"
-            element={<VoiceTest locale={locale} onLocale={changeLocale} />}
+            element={
+              pain ? (
+                <ClosedWorkout pain urgent={urgentSession === session?.id} />
+              ) : (
+                <VoiceTest
+                  locale={locale}
+                  onLocale={changeLocale}
+                  session={session}
+                  template={
+                    templates.find(
+                      ({ minutes }) => minutes === session?.targetMinutes,
+                    ) ?? plan.template
+                  }
+                  onConfirm={confirmVoice}
+                  onPain={(urgent) => {
+                    if (urgent && session) setUrgentSession(session.id);
+                    stopWorkout();
+                  }}
+                />
+              )
+            }
           />
           <Route
             path="*"
@@ -511,7 +558,7 @@ export function App() {
             }
           />
         </Routes>
-        {training && session && !closed && (
+        {(training || voiceWorkout) && session && !closed && (
           <div className="pain-bar">
             <button type="button" className="danger" onClick={stopWorkout}>
               {t("painStop")}

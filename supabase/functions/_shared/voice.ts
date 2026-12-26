@@ -1,5 +1,13 @@
 import { sarvam } from "./sarvam.ts";
-import { parseCommand, parseSpeech } from "./input.ts";
+import {
+  forClarification,
+  parseCommand,
+  parseIntent,
+  parseSpeech,
+  unsupported,
+  type CommandIntent,
+} from "./input.ts";
+import { detectPain } from "./pain.ts";
 
 type Endpoint = "command" | "speak";
 type Command = Awaited<ReturnType<typeof parseCommand>>;
@@ -139,12 +147,20 @@ export async function handle(
         transcript.length > 500
       )
         throw new Error();
-      await reserve("provider", config, signal);
-      const intent = await provider.interpret(
-        transcript,
-        input.clarification,
-        signal,
-      );
+      const pain = detectPain(transcript);
+      let intent: CommandIntent = unsupported;
+      if (pain === "urgent" || pain === "pain") {
+        intent = { type: "pain_stop", urgent: pain === "urgent" };
+      } else if (pain !== "negated") {
+        await reserve("provider", config, signal);
+        const extracted = parseIntent(
+          await provider.interpret(transcript, input.clarification, signal),
+        );
+        intent =
+          extracted.type === "pain_stop"
+            ? { type: "ambiguous" }
+            : forClarification(extracted, input.clarification);
+      }
       signal.throwIfAborted();
       return Response.json(
         { requestId: input.requestId, transcript, intent },

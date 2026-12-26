@@ -74,3 +74,51 @@ test("keeps the deadline active while reading the speech body", async () => {
     timeout.mockRestore();
   }
 });
+
+test("sends only the clarification pair and rejects mismatched or incomplete answers", async () => {
+  setDemoCode("temporary");
+  const pending = { intent: "shorten", missing: "minutes" } as const;
+  for (const [intent, expected] of [
+    [
+      { type: "log_set", reps: 10 },
+      { type: "unsupported", reps: null },
+    ],
+    [
+      { type: "shorten", minutes: null },
+      { type: "unsupported", reps: null },
+    ],
+    [
+      { type: "shorten", minutes: 10 },
+      { type: "shorten", minutes: 10 },
+    ],
+  ]) {
+    vi.stubGlobal("fetch", async (_url: string, request: RequestInit) => {
+      expect((request.body as FormData).get("clarification")).toBe(
+        JSON.stringify(pending),
+      );
+      return Response.json({ requestId: "test", transcript: "ten", intent });
+    });
+    const audio = new Blob(["clip"], { type: "audio/wav" });
+    await expect(
+      requestCommand(audio, "en-IN", "test", signal, pending),
+    ).resolves.toMatchObject({ intent: expected });
+  }
+});
+
+test("surfaces an HTTP rejection without reading a command from its body", async () => {
+  setDemoCode("temporary");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          requestId: "test",
+          transcript: "8 reps",
+          intent: { type: "log_set", reps: 8 },
+        },
+        { status: 403 },
+      ),
+    ),
+  );
+  await expect(command()).rejects.toMatchObject({ status: 403 });
+});

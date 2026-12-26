@@ -11,25 +11,25 @@ FitRaho is a mobile-first gym companion for beginners in India. Its coach, SunoB
 ### Voice demo
 
 1. **Browser.** The Vercel-hosted React and Vite client records up to 10 seconds, converts the clip to 16 kHz mono PCM WAV, and sends it to `/command`.
-2. **Command.** The Supabase Edge Function checks the demo code and recording. It reserves quota in Postgres before each Sarvam call, then returns the transcript and a validated rep count.
-3. **Reply.** The browser displays the transcript and the coach’s reply, then asks `/speak` for WAV audio. This Edge Function checks access and quota before synthesis. You can interrupt playback by starting another recording.
+2. **Command.** The Supabase Edge Function checks the demo code and recording. It reserves quota in Postgres before each Sarvam call, then returns the transcript and a validated intent. Clear pain reports take priority before model extraction.
+3. **Reply.** In a workout, the browser shows the transcript and any proposed change. Set logs and exercise substitutions require a confirmation tap. The standalone rep-count demo calls `/speak` for WAV audio after its own access and quota checks.
 
-| Sarvam product            | Role                                              |
-| ------------------------- | ------------------------------------------------- |
-| Saaras v4                 | Transcribes the recording                         |
-| Sarvam 105B Conversations | Extracts the rep count into a structured response |
-| Bulbul v4 Flash           | Speaks the localized reply as WAV audio           |
+| Sarvam product            | Role                                                 |
+| ------------------------- | ---------------------------------------------------- |
+| Saaras v4                 | Transcribes the recording                            |
+| Sarvam 105B Conversations | Extracts a workout intent into a structured response |
+| Bulbul v4 Flash           | Speaks the localized reply as WAV audio              |
 
 The browser holds the demo code in memory. Supabase holds the Sarvam key and service role key on the server. Keep recordings and transcripts out of logs and commits.
 
 ## Current status
 
+- **Task 9 passed its local command tests.** The checks used mocked Sarvam replies and command examples in English, Hindi, Gujarati, Marathi, and Tamil. Follow-up tests cover additional pain and negation wording and verify that a rep clarification keeps the original weight and effort. The browser rerun, live Sarvam smoke test, and native review of the new prompts are pending.
 - **Task 8 complete for the demo.** English, Hindi, Gujarati, Marathi, and Tamil passed automated localization checks and the project owner's interface and safety review. Change the language from the welcome screen, Settings, or the workout header.
 - **Task 7 complete.** IndexedDB preserves workout history and terminal pain stops across reloads. Active workouts reopen paused. After the first successful precache, plan review, manual logging, history, and pain stop work offline. App updates wait until the workout is closed and local changes are saved. The exit gate passed in Chromium and WebKit.
 - **Task 6 complete.** The TypeScript workout engine handles session transitions, set logging and corrections, confirmed substitutions, and undo. A pain stop ends the session immediately, preserves confirmed sets, and cancels pending changes. All 82 state-machine tests passed with 98.64% workout branch coverage.
 - **Task 5 complete for the demo.** Onboarding generates beginner plans for 20-, 30-, and 45-minute targets on one to three nonconsecutive days. The preview uses selected machines or dumbbells and shows estimates that include warm-up and rest. The catalogue is for demonstration until a qualified reviewer signs off on exercise guidance and adjustment bounds.
 - **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data and simulated microphone feedback.
-- **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
 - **Task 3 phone checks.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
 - **Task 3 closed.** Phone testing showed similar latency on Wi-Fi and mobile data. Checks for microphone release and tapping Record to interrupt speech on both phones carry forward to the full voice interface.
 - **Planned.** Integrate live voice coaching into the workout screens.
@@ -43,7 +43,13 @@ Open the protected preview and sign in to Vercel. Ask the maintainer for the dem
 3. Tap **Send**. If you reach the 10-second limit, the app sends the clip for you. Keep the tab visible through playback.
 4. Tap **Record** during playback to interrupt and start a new turn. Tap **Cancel** to discard it.
 
-Say a number to get a spoken response. A phrase such as “I did push-ups” shows the transcript and asks for a single rep count. If the browser blocks autoplay, tap **Replay** to hear the reply.
+In the standalone demo, say a number to get a spoken response. A phrase such as “I did push-ups” shows the transcript and asks for a single rep count. If the browser blocks autoplay, tap **Replay** to hear the reply.
+
+### Try commands in a demo workout
+
+On a build with Task 9 and the matching Supabase `command` function, start a sample workout and open **Voice test** from the exercise card. Enter the demo code and select a language. Say “8 reps, very heavy” and check the count and effort in the preview. **Cancel** leaves the workout unchanged. **Confirm set** saves one set. With machines and dumbbells available, “Machine busy hai” can show an approved replacement for review. Shorter schedules and load feedback are previews.
+
+Use a sample session for safety checks. A phrase matched by the pain detector, such as “8 reps, knee pain,” should stop the session and preserve previously confirmed sets. The **Pain / Stop session** button remains available throughout the active workout.
 
 ## Run locally
 

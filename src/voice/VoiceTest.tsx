@@ -6,8 +6,17 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { readback, type Locale } from "../../supabase/functions/_shared/input";
-import { LanguageField } from "../components/ui";
+import {
+  readback,
+  type Clarification,
+  type Locale,
+} from "../../supabase/functions/_shared/input";
+import { Action, LanguageField } from "../components/ui";
+import { catalogue } from "../domain/catalogue";
+import type { WorkoutTemplate } from "../domain/types";
+import type { Proposal, SetValues, WorkoutSession } from "../domain/workout";
+import { exerciseText } from "../i18n";
+import { resolveCommand } from "./command";
 import {
   requestCommand,
   requestSpeech,
@@ -20,9 +29,17 @@ import { startRecording } from "./recorder";
 export function VoiceTest({
   locale,
   onLocale,
+  session,
+  template,
+  onConfirm,
+  onPain,
 }: {
   locale: Locale;
   onLocale: (locale: Locale) => void;
+  session?: WorkoutSession;
+  template: WorkoutTemplate;
+  onConfirm: (proposal: Proposal) => void;
+  onPain: (urgent: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(false);
@@ -32,10 +49,31 @@ export function VoiceTest({
   const [send, setSend] = useState<(() => void) | null>(null);
   const [replay, setReplay] = useState<(() => void) | null>(null);
   const current = useRef<AbortController | null>(null);
+  const clarification = useRef<{
+    value: Clarification;
+    expiry: number;
+    setDetails?: Omit<SetValues, "reps">;
+  } | null>(null);
+  const [review, setReview] = useState<ReturnType<
+    typeof resolveCommand
+  > | null>(null);
+  const proposal = review?.type === "proposal" ? review.proposal : null;
+  const set = proposal?.change.set;
+  const replacement = catalogue.exercises.find(
+    ({ id }) => id === proposal?.change.replacement?.catalogueId,
+  );
+  const currentExercise = catalogue.exercises.find(
+    ({ id }) =>
+      session?.exercises.find(
+        (exercise) => exercise.id === session.currentExerciseId,
+      )?.catalogueId === id,
+  );
 
   const cancel = useCallback(() => {
     current.current?.abort();
     current.current = null;
+    clarification.current = null;
+    setReview(null);
     setSend(null);
     setTranscript("");
     setReps(null);
@@ -43,7 +81,10 @@ export function VoiceTest({
     setStatus("");
   }, []);
 
-  useLayoutEffect(() => cancel(), [cancel, locale]);
+  useLayoutEffect(
+    () => cancel(),
+    [cancel, locale, session?.id, session?.revision, session?.status],
+  );
 
   useEffect(() => {
     function hide() {
@@ -120,6 +161,7 @@ export function VoiceTest({
   }
 
   async function record() {
+    const saved = clarification.current;
     cancel();
     const turn = new AbortController();
     current.current = turn;
@@ -142,15 +184,59 @@ export function VoiceTest({
       recorded = true;
       setSend(null);
       setStatus(t("processing"));
+      const pending = saved && saved.expiry > Date.now() ? saved : null;
       const result = await requestCommand(
         audio,
         locale,
         crypto.randomUUID(),
         signal,
+        pending?.value,
       );
       if (signal.aborted) return;
       setTranscript(result.transcript);
-      if (result.intent.type === "unsupported") {
+      if (session?.status === "active") {
+        const next = resolveCommand(
+          result,
+          locale,
+          session,
+          template,
+          new Date().toISOString(),
+          pending?.setDetails,
+        );
+        if (next.type === "pain_stop") {
+          cancel();
+          onPain(next.urgent);
+          return;
+        }
+        if (next.type === "clarification") {
+          const value = next.clarification;
+          clarification.current = {
+            value,
+            expiry: Date.now() + 30000,
+            setDetails: next.setDetails,
+          };
+          setStatus(
+            t(
+              value.missing === "reps"
+                ? "askCompletedReps"
+                : "askRemainingMinutes",
+            ),
+          );
+          return;
+        }
+        setReview(next);
+        setStatus(
+          next.type === "ambiguous" ||
+            next.type === "unsupported" ||
+            next.type === "exerciseMismatch" ||
+            next.type === "noReplacement" ||
+            next.type === "noShorterPlan"
+            ? t(next.type)
+            : "",
+        );
+        return;
+      }
+      if (result.intent.type !== "log_set" || result.intent.reps === null) {
         setStatus(t("repClarification"));
         return;
       }
@@ -176,7 +262,13 @@ export function VoiceTest({
   return (
     <>
       <h1>{t("voiceTest")}</h1>
-      <p>{t("voiceExample")}</p>
+      {session?.status === "active" ? (
+        <Action to="/workout" secondary>
+          {t("backWorkout")}
+        </Action>
+      ) : (
+        <p>{t("voiceExample")}</p>
+      )}
       <p>{t("voicePrivacy")}</p>
       <label>
         {t("demoCode")}{" "}
@@ -208,6 +300,77 @@ export function VoiceTest({
         <p>{transcript}</p>
         <p>{reps && readback(locale, reps)}</p>
       </div>
+      {proposal && (
+        <section className="card" aria-label={t("reviewChange")}>
+          {set && currentExercise && (
+            <>
+              <h2>{exerciseText(t, currentExercise)}</h2>
+              <p>
+                {t("voiceSetPreview", {
+                  ordinal: set.ordinal,
+                  count: set.reps,
+                })}
+                {set.difficulty && set.difficulty !== "unspecified" && (
+                  <> · {t(set.difficulty)}</>
+                )}
+                {set.load && <> · {t(set.load.basis, { kg: set.load.kg })}</>}
+              </p>
+            </>
+          )}
+          {replacement && currentExercise && (
+            <dl className="comparison">
+              <div>
+                <dt>{t("before")}</dt>
+                <dd>{exerciseText(t, currentExercise)}</dd>
+              </div>
+              <div>
+                <dt>{t("after")}</dt>
+                <dd>{exerciseText(t, replacement)}</dd>
+              </div>
+            </dl>
+          )}
+          <button
+            onClick={() => {
+              cancel();
+              onConfirm(proposal);
+            }}
+          >
+            {t(set ? "confirmSet" : "confirmChange")}
+          </button>
+        </section>
+      )}
+      {review?.type === "replay_note" && (
+        <p role="status">{exerciseText(t, review.exercise, "instruction")}</p>
+      )}
+      {review?.type === "load_feedback" && (
+        <p role="status">
+          {t("reportedDifficulty", { difficulty: t(review.difficulty) })}
+        </p>
+      )}
+      {review?.type === "shorten" && (
+        <section className="card" aria-label={t("reviewChange")}>
+          <h2>{t("shorterPreview", { minutes: review.minutes })}</h2>
+          <p>{t("minutes", { count: Math.ceil(review.seconds / 60) })}</p>
+          <ul>
+            {review.exercises.map(({ catalogueId, sets, restSeconds }) => {
+              const exercise = catalogue.exercises.find(
+                ({ id }) => id === catalogueId,
+              );
+              return (
+                exercise && (
+                  <li key={catalogueId}>
+                    {exerciseText(t, exercise)} ·{" "}
+                    {t("voiceShorterSets", {
+                      count: sets,
+                      seconds: restSeconds,
+                    })}
+                  </li>
+                )
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

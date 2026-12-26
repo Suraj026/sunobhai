@@ -42,7 +42,12 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.mjs"],
     coverage: {
-      include: ["src/domain/catalogue.ts", "src/domain/workout.ts"],
+      include: [
+        "src/domain/catalogue.ts",
+        "src/domain/workout.ts",
+        "src/voice/client.ts",
+        "src/voice/command.ts",
+      ],
       reporter: ["text"],
       reportsDirectory: "test-results/vitest",
       thresholds: { branches: 90, perFile: true },

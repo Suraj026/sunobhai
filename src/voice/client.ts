@@ -1,5 +1,7 @@
 import {
+  forClarification,
   parseIntent,
+  type Clarification,
   type Locale,
 } from "../../supabase/functions/_shared/input";
 
@@ -43,11 +45,13 @@ export async function requestCommand(
   locale: Locale,
   requestId: string,
   signal: AbortSignal,
+  clarification: Clarification | null = null,
 ) {
   const data = new FormData();
   data.set("audio", audio, "clip.wav");
   data.set("locale", locale);
   data.set("requestId", requestId);
+  if (clarification) data.set("clarification", JSON.stringify(clarification));
   const res = await post("command", data, signal);
   const result = await res.json();
   if (
@@ -60,7 +64,7 @@ export async function requestCommand(
   return {
     requestId,
     transcript: result.transcript as string,
-    intent: parseIntent(result.intent),
+    intent: forClarification(parseIntent(result.intent), clarification),
   };
 }
 

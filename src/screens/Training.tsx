@@ -312,6 +312,11 @@ export function Workout({
               <Action to="/adjustment" secondary>
                 {t("adjustWorkout")}
               </Action>
+              {!offline && (
+                <Action to="/voice-test" secondary>
+                  {t("voiceTest")}
+                </Action>
+              )}
             </div>
           )}
         </section>
@@ -450,7 +455,13 @@ export function Adjustment({
   );
 }
 
-export function ClosedWorkout({ pain }: { pain: boolean }) {
+export function ClosedWorkout({
+  pain,
+  urgent = false,
+}: {
+  pain: boolean;
+  urgent?: boolean;
+}) {
   const { t } = useTranslation();
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -468,6 +479,11 @@ export function ClosedWorkout({ pain }: { pain: boolean }) {
         {pain && (
           <p role="alert" className="feedback error">
             {t("painMessage")}
+          </p>
+        )}
+        {pain && urgent && (
+          <p role="alert" className="feedback error">
+            {t("urgentPainHelp")}
           </p>
         )}
         <Action to="/summary">{t("viewSummary")}</Action>
