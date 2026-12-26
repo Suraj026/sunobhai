@@ -168,7 +168,8 @@ export function App() {
     if (storage === "loading") return;
     if (!legacyChecked.current) {
       legacyChecked.current = true;
-      if (snapshot.storageRevision === 0 && !session && hasLegacyPainStop()) {
+      // Clearing demo data also invalidates the old tab-scoped pain flag.
+      if (sampleReps !== null && !session && hasLegacyPainStop()) {
         if (training) startedOnRoute.current = true;
         startWorkout(true);
         return;

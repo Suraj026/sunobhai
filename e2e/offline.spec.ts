@@ -262,9 +262,15 @@ test("a stale tab can stop for pain without overwriting another tab’s set", as
   ).toBeVisible();
 });
 
-test("the previous preview’s pain stop survives the first visit after upgrading", async ({
+test("the previous preview’s pain stop survives a preferences save and respects a clear", async ({
   page,
+  context,
 }) => {
+  const settings = await context.newPage();
+  await settings.goto(origin + "/settings");
+  await settings.getByLabel("Coach audio preference").check();
+  await expect(settings.getByText("Workout data saved.")).toBeVisible();
+
   await page.addInitScript(() =>
     sessionStorage.setItem("sunobhai-demo-pain-stop", "true"),
   );
@@ -277,4 +283,12 @@ test("the previous preview’s pain stop survives the first visit after upgradin
   await expect(
     page.getByRole("heading", { name: "Session stopped" }),
   ).toBeVisible();
+
+  await settings.reload();
+  await settings.getByRole("button", { name: "Clear demo data" }).click();
+  await settings.getByRole("button", { name: "Confirm clear" }).click();
+  await expect(settings.getByLabel("Coach audio preference")).not.toBeChecked();
+  await expect(settings.getByText("Workout data saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Log set" })).toBeVisible();
 });

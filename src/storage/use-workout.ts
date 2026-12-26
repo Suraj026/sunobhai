@@ -24,6 +24,8 @@ export function useWorkout() {
   const revision = useRef(0);
   const pending = useRef<Write | null>(null);
   const writing = useRef(false);
+  const refreshId = useRef(0);
+  const refreshAfterWrite = useRef(false);
   const publish = useCallback((next: State) => {
     current.current = next;
     setState(next);
@@ -31,11 +33,20 @@ export function useWorkout() {
 
   const refresh = useCallback(
     async (discardChanges = false) => {
+      if (writing.current) {
+        refreshAfterWrite.current = true;
+        return;
+      }
+      if (pending.current && !discardChanges) return;
       const before = current.current;
-      if (writing.current || (pending.current && !discardChanges)) return;
+      const id = ++refreshId.current;
+      const isCurrent = () =>
+        id === refreshId.current &&
+        current.current === before &&
+        !writing.current;
       try {
         const snapshot = await loadWorkout();
-        if (current.current !== before || writing.current) return;
+        if (!isCurrent()) return;
         if (
           before.status !== "saved" ||
           snapshot.storageRevision > revision.current
@@ -45,7 +56,7 @@ export function useWorkout() {
           publish({ snapshot, status: "saved" });
         }
       } catch {
-        if (current.current === before && !writing.current) {
+        if (isCurrent()) {
           publish({
             ...before,
             status: before.status === "conflict" ? "conflict" : "unsaved",
@@ -118,6 +129,10 @@ export function useWorkout() {
       }
     } finally {
       writing.current = false;
+      if (refreshAfterWrite.current) {
+        refreshAfterWrite.current = false;
+        void refresh();
+      }
     }
   }
 
