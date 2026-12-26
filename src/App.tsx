@@ -10,7 +10,16 @@ import {
 import type { Locale } from "../supabase/functions/_shared/input";
 import { Action, Title } from "./components/ui";
 import { catalogue } from "./domain/catalogue";
-import type { WorkoutPlan } from "./domain/types";
+import {
+  confirmAction,
+  correctSet,
+  proposeAction,
+  startSession,
+  stopForPain,
+  type Intent,
+  type WorkoutSession,
+} from "./domain/workout";
+import { usePwa } from "./pwa";
 import { defaultPlan, type Exercise, type SessionStatus } from "./screens/demo";
 import { Onboarding, Settings, Welcome } from "./screens/Setup";
 import {
@@ -22,6 +31,8 @@ import {
   Today,
   Workout,
 } from "./screens/Training";
+import { emptyWorkout, hasOpenWorkout } from "./storage/workout-store";
+import { useWorkout } from "./storage/use-workout";
 import { VoiceTest } from "./voice/VoiceTest";
 
 const navigation = [
@@ -30,16 +41,22 @@ const navigation = [
   ["/history", "History"],
   ["/settings", "Settings"],
 ];
-const painKey = "sunobhai-demo-pain-stop";
 
-function initialStatus(): SessionStatus {
+const legacyPainKey = "sunobhai-demo-pain-stop";
+
+function hasLegacyPainStop() {
   try {
-    return sessionStorage.getItem(painKey) === "true"
-      ? "pain-stopped"
-      : "ready";
+    return sessionStorage.getItem(legacyPainKey) === "true";
   } catch {
-    return "ready";
+    return false;
   }
+}
+
+function apply(session: WorkoutSession, intent: Intent): WorkoutSession {
+  const result = proposeAction(session, intent);
+  return result.ok && "proposal" in result
+    ? confirmAction(session, result.proposal).session
+    : session;
 }
 
 export function App() {
@@ -48,33 +65,55 @@ export function App() {
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
   const lastPath = useRef(pathname);
-  const [status, setStatus] = useState(initialStatus);
-  const [plan, setPlan] = useState(defaultPlan);
-  const [session, setSession] = useState<{
-    plan: WorkoutPlan;
-    exercises: readonly Exercise[];
-  } | null>(null);
+  const startedOnRoute = useRef(false);
+  const legacyChecked = useRef(false);
   const [until, setUntil] = useState(0);
-  const [locale, setLocale] = useState<Locale>("en-IN");
-  const [audio, setAudio] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [sampleReps, setSampleReps] = useState<number | null>(8);
   const [offline, setOffline] = useState(() => !navigator.onLine);
+  const { snapshot, status: storage, update, retry, canUpdate } = useWorkout();
+  const pwa = usePwa();
+  const {
+    locale,
+    audioEnabled: audio,
+    micEnabled: consent,
+    sampleReps,
+    sessions,
+  } = snapshot;
+  const plan = snapshot.plan ?? defaultPlan;
+  const session = sessions.at(-1);
+  const status: SessionStatus =
+    session?.status === "completed" ? "ended" : (session?.status ?? "ready");
   const training = path === "/workout" || path === "/adjustment";
   const dedicated =
     training || ["/", "/onboarding", "/voice-test"].includes(path);
   const pain = status === "pain-stopped";
   const closed = pain || status === "ended";
-  const sessionPlan = session?.plan ?? plan;
-  const exercises: readonly Exercise[] = session?.exercises ?? plan.exercises;
+  const exercises: readonly Exercise[] = session
+    ? session.exercises.flatMap((instance) => {
+        const exercise = catalogue.exercises.find(
+          ({ id }) => id === instance.catalogueId,
+        );
+        if (!exercise || instance.status === "replaced") return [];
+        const set = session.sets.find(
+          ({ exerciseId }) => exerciseId === instance.id,
+        );
+        return [
+          {
+            ...exercise,
+            reps:
+              set?.reps ?? (instance.status === "skipped" ? null : undefined),
+          },
+        ];
+      })
+    : plan.exercises;
   const current = exercises.find((exercise) => exercise.reps === undefined);
+  const swap =
+    session &&
+    current?.equipment === "Machines" &&
+    proposeAction(session, { type: "equipment_unavailable" });
   const alternative =
-    current?.equipment === "Machines"
+    swap && swap.ok && "proposal" in swap
       ? catalogue.exercises.find(
-          (candidate) =>
-            current.alternatives.includes(candidate.id) &&
-            sessionPlan.preferences.equipment.includes(candidate.equipment) &&
-            !exercises.some((exercise) => exercise.id === candidate.id),
+          ({ id }) => id === swap.proposal.change.replacement?.catalogueId,
         )
       : undefined;
 
@@ -82,25 +121,63 @@ export function App() {
     function updateNetwork() {
       setOffline(!navigator.onLine);
     }
-    function restorePainStop() {
-      if (initialStatus() === "pain-stopped") setStatus("pain-stopped");
-    }
     window.addEventListener("online", updateNetwork);
     window.addEventListener("offline", updateNetwork);
-    window.addEventListener("pageshow", restorePainStop);
     return () => {
       window.removeEventListener("online", updateNetwork);
       window.removeEventListener("offline", updateNetwork);
-      window.removeEventListener("pageshow", restorePainStop);
     };
   }, []);
 
+  function startWorkout(recoverPain = false) {
+    update(
+      (latest) => {
+        if (latest.sessions.length) return latest;
+        const now = new Date();
+        const localDate = new Date(
+          now.getTime() - now.getTimezoneOffset() * 60_000,
+        )
+          .toISOString()
+          .slice(0, 10);
+        const sessionPlan = latest.plan ?? defaultPlan;
+        const previewPlan = {
+          ...sessionPlan,
+          template: { ...sessionPlan.template, sets: 1 },
+        };
+        const started = startSession(previewPlan, {
+          id: crypto.randomUUID(),
+          startedAt: now.toISOString(),
+          localDate,
+        });
+        return {
+          ...latest,
+          sessions: [
+            {
+              ...(recoverPain ? stopForPain(started).session : started),
+              targetMinutes: sessionPlan.template.minutes,
+            },
+          ],
+        };
+      },
+      recoverPain ? "pain" : "edit",
+    );
+  }
+
   useEffect(() => {
-    if (training && status === "ready") {
-      setSession({ plan, exercises: plan.exercises });
-      setStatus((previous) => (previous === "ready" ? "active" : previous));
+    if (!training) startedOnRoute.current = false;
+    if (storage === "loading") return;
+    if (!legacyChecked.current) {
+      legacyChecked.current = true;
+      if (snapshot.storageRevision === 0 && !session && hasLegacyPainStop()) {
+        if (training) startedOnRoute.current = true;
+        startWorkout(true);
+        return;
+      }
     }
-  }, [training, status, plan]);
+    if (!training || startedOnRoute.current) return;
+    startedOnRoute.current = true;
+    if (!session) startWorkout();
+  });
 
   function focusContent() {
     const title = main.current?.querySelector("h1[tabindex]");
@@ -116,44 +193,78 @@ export function App() {
     }
   }, [pathname]);
 
-  function stopForPain() {
-    setStatus("pain-stopped");
+  function changeSession(
+    change: (current: WorkoutSession) => WorkoutSession,
+    pain = false,
+  ) {
+    update(
+      (latest) => {
+        const current = latest.sessions.at(-1);
+        if (
+          !session ||
+          !current ||
+          current.id !== session.id ||
+          (!pain &&
+            (session.revision !== current.revision ||
+              session.status !== current.status))
+        )
+          return latest;
+        const next = change(current);
+        if (next === current) return latest;
+        return { ...latest, sessions: [...latest.sessions.slice(0, -1), next] };
+      },
+      pain ? "pain" : "edit",
+    );
+  }
+
+  function stopWorkout() {
+    changeSession((current) => stopForPain(current).session, true);
     setUntil(0);
-    try {
-      // shortcut: tab-scoped demo latch, replace with the workout store in Task 07.
-      sessionStorage.setItem(painKey, "true");
-    } catch {
-      // The current tab still stops when browser storage is unavailable.
-    }
   }
 
   function clearDemo() {
-    setSession(null);
+    update(() => ({ ...emptyWorkout(), sampleReps: null }), "clear");
     setUntil(0);
-    setStatus((previous) => (previous === "pain-stopped" ? previous : "ready"));
-    setPlan(defaultPlan);
-    setLocale("en-IN");
-    setAudio(false);
-    setConsent(false);
-    setSampleReps(null);
   }
 
-  function logSet(reps: number | null) {
-    if (closed || !current) return;
-    replaceExercise(current, { ...current, reps });
-    if (reps !== null)
-      setUntil(Date.now() + sessionPlan.template.restSeconds * 1000);
+  function changeLocale(locale: Locale) {
+    update((latest) => ({ ...latest, locale }));
   }
 
-  function replaceExercise(exercise: Exercise, replacement: Exercise) {
-    setSession(
-      (previous) =>
-        previous && {
-          ...previous,
-          exercises: previous.exercises.map((item) =>
-            item === exercise ? replacement : item,
-          ),
-        },
+  function logSet(reps: number) {
+    if (!session) return;
+    changeSession((current) => {
+      const logged = apply(current, {
+        type: "log_set",
+        values: { reps },
+        loggedAt: new Date().toISOString(),
+      });
+      return current.exercises.some(
+        ({ id, status }) =>
+          status === "planned" && id !== current.currentExerciseId,
+      )
+        ? apply(logged, { type: "advance" })
+        : logged;
+    });
+    const instance = session.exercises.find(
+      ({ id }) => id === session.currentExerciseId,
+    );
+    if (instance) setUntil(Date.now() + instance.restSeconds * 1000);
+  }
+
+  function resumeWorkout() {
+    changeSession((current) => apply(current, { type: "resume" }));
+    if (path === "/adjustment") navigate("/workout", { replace: true });
+  }
+
+  const waitingForWorkout = training && (!session || status === "paused");
+  const updateAllowed = storage === "saved" && !hasOpenWorkout(snapshot);
+
+  if (storage === "loading") {
+    return (
+      <main className="app">
+        <p role="status">Loading workout data…</p>
+      </main>
     );
   }
 
@@ -192,7 +303,7 @@ export function App() {
         id="content"
         ref={main}
         tabIndex={-1}
-        className={training && !closed ? "with-pain-bar" : undefined}
+        className={training && session && !closed ? "with-pain-bar" : undefined}
       >
         {path !== "/voice-test" && (
           <p
@@ -204,18 +315,55 @@ export function App() {
               : ""}
           </p>
         )}
+        {pwa.offlineReady && !offline && (
+          <p className="feedback" role="status">
+            Ready for offline use.
+          </p>
+        )}
+        {pwa.updateReady && (
+          <div className="feedback">
+            <p role="status">
+              {updateAllowed
+                ? "An app update is ready."
+                : "Update ready. Finish the workout and save your data to install it."}
+            </p>
+            {updateAllowed && (
+              <button type="button" onClick={() => void pwa.update(canUpdate)}>
+                Update app
+              </button>
+            )}
+          </div>
+        )}
+        {(storage === "unsaved" || storage === "conflict") && (
+          <div className="feedback error">
+            <p role="alert">
+              {storage === "conflict"
+                ? "Workout data is unsaved because another tab changed it. Load the saved workout to continue."
+                : "Workout data is unsaved. Keep this page open and retry saving."}
+            </p>
+            <button type="button" className="secondary" onClick={retry}>
+              {storage === "conflict" ? "Load saved workout" : "Retry saving"}
+            </button>
+          </div>
+        )}
+        {storage === "saved" && snapshot.storageRevision > 0 && (
+          <p className="feedback" role="status">
+            Workout data saved.
+          </p>
+        )}
         <Routes>
           <Route
             path="/"
-            element={<Welcome locale={locale} onLocale={setLocale} />}
+            element={<Welcome locale={locale} onLocale={changeLocale} />}
           />
           <Route
             path="/onboarding"
             element={
               <Onboarding
+                key={plan.id}
                 preferences={plan.preferences}
                 onSave={(value) => {
-                  setPlan(value);
+                  update((latest) => ({ ...latest, plan: value }));
                   navigate("/plan");
                 }}
               />
@@ -227,7 +375,7 @@ export function App() {
               <Today
                 status={status}
                 exercises={exercises}
-                targetMinutes={sessionPlan.template.minutes}
+                targetMinutes={session?.targetMinutes ?? plan.template.minutes}
                 trainingDays={plan.preferences.days}
               />
             }
@@ -238,16 +386,24 @@ export function App() {
             element={
               closed ? (
                 <ClosedWorkout pain={pain} />
+              ) : waitingForWorkout ? (
+                <PausedWorkout
+                  paused={status === "paused"}
+                  onContinue={session ? resumeWorkout : () => startWorkout()}
+                />
               ) : (
                 <Workout
+                  key={session?.revision}
                   exercises={exercises}
                   until={until}
                   offline={offline}
                   consent={consent}
-                  onConsent={() => setConsent(true)}
+                  onConsent={() =>
+                    update((latest) => ({ ...latest, micEnabled: true }))
+                  }
                   onSet={logSet}
                   onEnd={() => {
-                    setStatus("ended");
+                    changeSession((current) => apply(current, { type: "end" }));
                     setUntil(0);
                     navigate("/summary");
                   }}
@@ -260,14 +416,23 @@ export function App() {
             element={
               closed ? (
                 <ClosedWorkout pain={pain} />
+              ) : waitingForWorkout ? (
+                <PausedWorkout
+                  paused={status === "paused"}
+                  onContinue={session ? resumeWorkout : () => startWorkout()}
+                />
               ) : (
                 <Adjustment
+                  key={session?.revision}
                   current={current}
                   alternative={alternative}
                   onConfirm={(change) => {
-                    if (closed || !current) return;
-                    if (change === "skip") logSet(null);
-                    else if (alternative) replaceExercise(current, alternative);
+                    changeSession((current) =>
+                      apply(current, {
+                        type:
+                          change === "skip" ? "skip" : "equipment_unavailable",
+                      }),
+                    );
                     navigate("/workout", { replace: true });
                   }}
                 />
@@ -285,13 +450,25 @@ export function App() {
                 exercises={closed ? exercises : []}
                 sampleReps={sampleReps}
                 onCorrect={(name, reps) => {
-                  if (name === "Sample leg press") setSampleReps(reps);
-                  else {
+                  if (name === "Sample leg press") {
+                    update((latest) => ({ ...latest, sampleReps: reps }));
+                  } else {
                     const exercise = exercises.find(
                       (item) => item.name === name,
                     );
-                    if (exercise)
-                      replaceExercise(exercise, { ...exercise, reps });
+                    const instance = session?.exercises.find(
+                      (item) =>
+                        item.catalogueId === exercise?.id &&
+                        item.status !== "replaced",
+                    );
+                    const set = session?.sets.find(
+                      (item) => item.exerciseId === instance?.id,
+                    );
+                    if (set)
+                      changeSession(
+                        (current) =>
+                          correctSet(current, set.id, { ...set, reps }).session,
+                      );
                   }
                 }}
               />
@@ -302,12 +479,17 @@ export function App() {
             element={
               <Settings
                 locale={locale}
-                onLocale={setLocale}
+                onLocale={changeLocale}
                 audio={audio}
                 consent={consent}
-                onAudio={setAudio}
-                onConsent={setConsent}
+                onAudio={(audioEnabled) =>
+                  update((latest) => ({ ...latest, audioEnabled }))
+                }
+                onConsent={(micEnabled) =>
+                  update((latest) => ({ ...latest, micEnabled }))
+                }
                 onClear={clearDemo}
+                onInstall={pwa.install}
               />
             }
           />
@@ -322,14 +504,32 @@ export function App() {
             }
           />
         </Routes>
-        {training && !closed && (
+        {training && session && !closed && (
           <div className="pain-bar">
-            <button type="button" className="danger" onClick={stopForPain}>
+            <button type="button" className="danger" onClick={stopWorkout}>
               Pain / Stop session
             </button>
           </div>
         )}
       </main>
     </div>
+  );
+}
+
+function PausedWorkout({
+  paused,
+  onContinue,
+}: {
+  paused: boolean;
+  onContinue: () => void;
+}) {
+  return (
+    <>
+      <Title>Workout</Title>
+      {paused && <p>Your saved workout is paused.</p>}
+      <button type="button" onClick={onContinue}>
+        {paused ? "Resume workout" : "Start workout"}
+      </button>
+    </>
   );
 }

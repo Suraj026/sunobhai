@@ -11,7 +11,8 @@ if (!defaultResult.ok) throw new Error(defaultResult.message);
 export const defaultPlan = defaultResult.plan;
 
 export type Exercise = CatalogueExercise & { reps?: number | null };
-export type SessionStatus = "ready" | "active" | "ended" | "pain-stopped";
+export type SessionStatus =
+  "ready" | "active" | "paused" | "ended" | "pain-stopped";
 
 export function readReps(form: HTMLFormElement) {
   const value = Number(new FormData(form).get("reps"));

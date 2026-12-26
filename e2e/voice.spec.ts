@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { validateWav } from "../supabase/functions/_shared/input";
+// Keep the voice API interception independent of the offline worker.
+test.use({ serviceWorkers: "block" });
 
 test("browser capture, rejected playback, replay and mic interruption", async ({
   page,

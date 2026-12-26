@@ -67,7 +67,7 @@ export function Today({
           <Action to={locked ? "/summary" : "/workout"}>
             {locked
               ? "View summary"
-              : status === "active"
+              : status === "active" || status === "paused"
                 ? "Resume workout"
                 : "Start workout"}
           </Action>
@@ -540,7 +540,6 @@ export function History({
   onCorrect: (name: string, reps: number) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
   const entries = [
     ...exercises.filter((exercise) => typeof exercise.reps === "number"),
     ...(sampleReps === null
@@ -569,7 +568,6 @@ export function History({
                         if (reps !== null) {
                           onCorrect(exercise.name, reps);
                           setEditing(null);
-                          setNotice("Set corrected.");
                         }
                       }}
                     >
@@ -591,10 +589,7 @@ export function History({
                     type="button"
                     className="secondary"
                     aria-label={`Correct ${exercise.name.toLowerCase()}`}
-                    onClick={() => {
-                      setEditing(exercise.name);
-                      setNotice("");
-                    }}
+                    onClick={() => setEditing(exercise.name)}
                   >
                     Correct set
                   </button>
@@ -608,9 +603,6 @@ export function History({
             <Action to="/today">Go to Today</Action>
           </>
         )}
-        <p role="status" className="status-line">
-          {notice}
-        </p>
       </section>
     </>
   );

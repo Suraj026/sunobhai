@@ -146,15 +146,16 @@ export function Settings({
   onAudio,
   onConsent,
   onClear,
+  onInstall,
 }: LanguageProps & {
   audio: boolean;
   consent: boolean;
   onAudio: (enabled: boolean) => void;
   onConsent: (enabled: boolean) => void;
   onClear: () => void;
+  onInstall?: () => Promise<void>;
 }) {
   const [confirm, setConfirm] = useState(false);
-  const [cleared, setCleared] = useState(false);
   return (
     <>
       <Title>Settings</Title>
@@ -185,7 +186,7 @@ export function Settings({
       </section>
       <section className="card settings">
         <h2>Demo data</h2>
-        <p>Clear set logs and reset preferences in this tab.</p>
+        <p>Clear workout history and reset preferences in this browser.</p>
         {confirm ? (
           <Sheet title="Clear demo data?">
             <div className="actions">
@@ -195,7 +196,6 @@ export function Settings({
                 onClick={() => {
                   onClear();
                   setConfirm(false);
-                  setCleared(true);
                 }}
               >
                 Confirm clear
@@ -215,15 +215,35 @@ export function Settings({
             className="secondary"
             onClick={() => {
               setConfirm(true);
-              setCleared(false);
             }}
           >
             Clear demo data
           </button>
         )}
-        <p role="status" className="status-line">
-          {cleared && "Demo data cleared."}
-        </p>
+      </section>
+      <section className="card settings">
+        <h2>Install FitRaho</h2>
+        {onInstall ? (
+          <button type="button" onClick={() => void onInstall()}>
+            Add to Home Screen
+          </button>
+        ) : (
+          <details>
+            <summary>Installation instructions</summary>
+            <p>
+              On iPhone or iPad, open FitRaho in Safari and choose Share, then
+              Add to Home Screen.
+            </p>
+            <p>
+              On Android, open the Chrome menu and choose Add to Home Screen or
+              Install app.
+            </p>
+            <p>
+              On a computer, look for Install in the browser menu or Add to Dock
+              in Safari’s File menu.
+            </p>
+          </details>
+        )}
       </section>
     </>
   );

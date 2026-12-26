@@ -24,13 +24,14 @@ The browser holds the demo code in memory. Supabase holds the Sarvam key and ser
 
 ## Current status
 
+- **Task 7 complete.** IndexedDB preserves workout history and terminal pain stops across reloads. Active workouts reopen paused. After the first successful precache, plan review, manual logging, history, and pain stop work offline. App updates wait until the workout is closed and local changes are saved. The exit gate passed in Chromium and WebKit.
 - **Task 6 complete.** The TypeScript workout engine handles session transitions, set logging and corrections, confirmed substitutions, and undo. A pain stop ends the session immediately, preserves confirmed sets, and cancels pending changes. All 82 state-machine tests passed with 98.64% workout branch coverage.
 - **Task 5 complete for the demo.** Onboarding generates beginner plans for 20-, 30-, and 45-minute targets on one to three nonconsecutive days. The preview uses selected machines or dumbbells and shows estimates that include warm-up and rest. The catalogue is for demonstration until a qualified reviewer signs off on exercise guidance and adjustment bounds.
-- **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data, temporary workout history, and simulated microphone feedback.
+- **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data and simulated microphone feedback.
 - **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
 - **Verified on phones.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
 - **Task 3 closed.** Phone testing showed similar latency on Wi-Fi and mobile data. Checks for microphone release and tapping Record to interrupt speech on both phones carry forward to the full voice interface.
-- **Planned.** Connect the engine to the workout screens and add persistent history and live voice coaching.
+- **Planned.** Integrate live voice coaching into the workout screens.
 
 ## Try the voice demo
 
@@ -52,9 +53,18 @@ npm ci
 npm run start -- --host localhost --port 5173 --strictPort
 ```
 
-Open FitRaho and select **Get started**, choose your preferences, and select **Preview plan** to generate a demo routine. Select **Explore demo → Start workout** to try the default routine. Use **Log set** or **Adjust workout**, then confirm the change. **Pain / Stop session** ends the session and stays in effect if you go back or reload in the same tab. [Open the local workout demo](http://localhost:5173/)
+Open FitRaho and select **Get started**, choose your preferences, and select **Preview plan** to generate a demo routine. Select **Explore demo → Start workout** to try the default routine. Use **Log set** or **Adjust workout**, then confirm the change. **Pain / Stop session** ends the session and stays in effect after reload once saved. [Open the local workout demo](http://localhost:5173/)
 
 The local voice test can reach the configured hosted backend with a valid demo code and available provider quota. [Open the local voice test](http://localhost:5173/voice-test)
+
+### Try offline workouts
+
+```bash
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4173 --strictPort
+```
+
+Open the production preview and wait for **Ready for offline use.** Disconnect and reload to try manual workouts. Voice requests require a connection. Workout history is saved in the current browser profile for that site address. Open **Settings → Install FitRaho** for installation options. [Open the production preview](http://127.0.0.1:4173/)
 
 ### Use your own backend
 

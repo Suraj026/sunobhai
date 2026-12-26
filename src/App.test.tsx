@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
+import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
-afterEach(cleanup);
+beforeEach(() => vi.stubGlobal("indexedDB", new IDBFactory()));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 test.each([
   ["/", "FitRaho"],
@@ -14,17 +19,19 @@ test.each([
   ["/history", "History"],
   ["/summary", "Summary"],
   ["/settings", "Settings"],
-])("%s renders its page heading inside the main landmark", (path, heading) => {
-  render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  );
+])(
+  "%s renders its page heading inside the main landmark",
+  async (path, heading) => {
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>,
+    );
 
-  expect(
-    within(screen.getByRole("main")).getByRole("heading", {
+    const title = await screen.findByRole("heading", {
       level: 1,
       name: heading,
-    }),
-  ).toBeTruthy();
-});
+    });
+    expect(screen.getByRole("main").contains(title)).toBe(true);
+  },
+);

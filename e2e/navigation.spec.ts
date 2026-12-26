@@ -136,6 +136,7 @@ test("mobile navigation fits large text and retains visible keyboard focus", asy
 }) => {
   await page.setViewportSize({ width: 320, height: 660 });
   await page.goto("/today");
+  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   await page.keyboard.press("Tab");
   await expect(
