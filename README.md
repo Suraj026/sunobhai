@@ -4,7 +4,11 @@
 
 FitRaho is a mobile-first gym companion for beginners in India. Its coach, SunoBhai, is designed to help people log sets and adapt a workout in their preferred language. Workout changes are reviewed on screen before confirmation.
 
-## Voice demo architecture
+## Architecture
+
+![FitRaho architecture showing the browser, Supabase, and Sarvam voice flow, the workout demo, and planned IndexedDB and offline support](docs/images/fitraho-architecture-workflow.png)
+
+### Voice demo
 
 1. **Browser.** The Vercel-hosted React and Vite client records up to 10 seconds, converts the clip to 16 kHz mono PCM WAV, and sends it to `/command`.
 2. **Command.** The Supabase Edge Function checks the demo code and recording. It reserves quota in Postgres before each Sarvam call, then returns the transcript and a validated rep count.
@@ -20,12 +24,13 @@ The browser holds the demo code in memory. Supabase holds the Sarvam key and ser
 
 ## Current status
 
+- **Task 6 complete.** The TypeScript workout engine handles session transitions, set logging and corrections, confirmed substitutions, and undo. A pain stop ends the session immediately, preserves confirmed sets, and cancels pending changes. All 82 state-machine tests passed with 98.64% workout branch coverage.
 - **Task 5 complete for the demo.** Onboarding generates beginner plans for 20-, 30-, and 45-minute targets on one to three nonconsecutive days. The preview uses selected machines or dumbbells and shows estimates that include warm-up and rest. The catalogue is for demonstration until a qualified reviewer signs off on exercise guidance and adjustment bounds.
 - **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data, temporary workout history, and simulated microphone feedback.
 - **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
 - **Verified on phones.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
 - **Task 3 closed.** Phone testing showed similar latency on Wi-Fi and mobile data. Checks for microphone release and tapping Record to interrupt speech on both phones carry forward to the full voice interface.
-- **Planned.** A workout engine, persistent history, and live voice coaching in the workout interface.
+- **Planned.** Connect the engine to the workout screens and add persistent history and live voice coaching.
 
 ## Try the voice demo
 
@@ -84,6 +89,8 @@ npm run verify
 ```
 
 `npm run verify` runs type checks, lint, formatting, unit tests, an npm audit, secret scans, a production build, and browser tests. The browser tests intercept both voice endpoints.
+
+Run `npm test -- src/domain/session.test.ts` to check the workout state machine on its own.
 
 Run the Edge Function tests with Deno 2.9.10. For the quota tests, install Docker and the PostgreSQL client tools (`psql`, `createdb`, and `dropdb`), then start the local Supabase database.
 
