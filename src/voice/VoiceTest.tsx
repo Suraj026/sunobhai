@@ -1,19 +1,30 @@
-import { useEffect, useRef, useState } from "react";
 import {
-  locales,
-  readback,
-  type Locale,
-} from "../../supabase/functions/_shared/input";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { readback, type Locale } from "../../supabase/functions/_shared/input";
+import { LanguageField } from "../components/ui";
 import {
   requestCommand,
   requestSpeech,
   setDemoCode,
   VoiceBudgetError,
+  VoiceRequestError,
 } from "./client";
 import { startRecording } from "./recorder";
 
-export function VoiceTest() {
-  const [locale, setLocale] = useState<Locale>("en-IN");
+export function VoiceTest({
+  locale,
+  onLocale,
+}: {
+  locale: Locale;
+  onLocale: (locale: Locale) => void;
+}) {
+  const { t } = useTranslation();
   const [enabled, setEnabled] = useState(false);
   const [status, setStatus] = useState("");
   const [transcript, setTranscript] = useState("");
@@ -22,7 +33,7 @@ export function VoiceTest() {
   const [replay, setReplay] = useState<(() => void) | null>(null);
   const current = useRef<AbortController | null>(null);
 
-  function cancel() {
+  const cancel = useCallback(() => {
     current.current?.abort();
     current.current = null;
     setSend(null);
@@ -30,7 +41,9 @@ export function VoiceTest() {
     setReps(null);
     setReplay(null);
     setStatus("");
-  }
+  }, []);
+
+  useLayoutEffect(() => cancel(), [cancel, locale]);
 
   useEffect(() => {
     function hide() {
@@ -44,7 +57,7 @@ export function VoiceTest() {
       current.current?.abort();
       setDemoCode("");
     };
-  }, []);
+  }, [cancel]);
 
   async function speak(
     count: number,
@@ -53,7 +66,7 @@ export function VoiceTest() {
     clip?: Blob,
   ) {
     setReplay(null);
-    setStatus("Preparing speech…");
+    setStatus(t("preparingSpeech"));
     try {
       clip ??= await requestSpeech(
         locale,
@@ -74,14 +87,14 @@ export function VoiceTest() {
       try {
         await audio.play();
         if (signal.aborted) return;
-        const timing = Math.round(performance.now() - start) + " ms to audio";
-        setStatus("Playing · " + timing);
+        const ms = Math.round(performance.now() - start);
+        setStatus(t("playing", { ms }));
         await new Promise<void>((resolve, reject) => {
           audio.onended = () => resolve();
           audio.onerror = () => reject();
           signal.addEventListener("abort", () => resolve(), { once: true });
         });
-        if (!signal.aborted) setStatus("Playback complete · " + timing);
+        if (!signal.aborted) setStatus(t("playbackComplete", { ms }));
       } finally {
         if (!signal.aborted) release();
         signal.removeEventListener("abort", release);
@@ -89,13 +102,13 @@ export function VoiceTest() {
     } catch (error) {
       if (signal.aborted) return;
       if (error instanceof VoiceBudgetError) {
-        setStatus(error.message);
+        setStatus(t("voiceBudget"));
         return;
       }
       setStatus(
         error instanceof DOMException && error.name === "TimeoutError"
-          ? "Speech request timed out. Try Replay."
-          : "Could not play audio. Try Replay.",
+          ? t("speechTimeout")
+          : t("playError"),
       );
       // Autoplay denial needs play() directly inside the next tap, before any network wait.
       const ready =
@@ -111,21 +124,24 @@ export function VoiceTest() {
     const turn = new AbortController();
     current.current = turn;
     const { signal } = turn;
-    setStatus("Waiting for microphone…");
+    let recorded = false;
+    setStatus(t("waitingMic"));
     try {
       const recording = await startRecording(signal);
+      if (signal.aborted) return;
       let start = performance.now() + 10000;
-      setStatus("Recording…");
+      setStatus(t("recording"));
       setSend(() => () => {
         start = performance.now();
         recording.stop();
         setSend(null);
-        setStatus("Processing…");
+        setStatus(t("processing"));
       });
       const audio = await recording.result;
       if (signal.aborted) return;
+      recorded = true;
       setSend(null);
-      setStatus("Processing…");
+      setStatus(t("processing"));
       const result = await requestCommand(
         audio,
         locale,
@@ -135,7 +151,7 @@ export function VoiceTest() {
       if (signal.aborted) return;
       setTranscript(result.transcript);
       if (result.intent.type === "unsupported") {
-        setStatus("Try a single rep count.");
+        setStatus(t("repClarification"));
         return;
       }
       setReps(result.intent.reps);
@@ -144,30 +160,26 @@ export function VoiceTest() {
       if (signal.aborted) return;
       setSend(null);
       if (error instanceof DOMException && error.name === "TimeoutError") {
-        setStatus("Voice request timed out. Try again.");
+        setStatus(t("voiceTimeout"));
         return;
       }
       setStatus(
-        error instanceof Error &&
-          (error instanceof VoiceBudgetError ||
-            error.message.startsWith("Voice request failed"))
-          ? error.message
-          : "Recording failed. Check microphone access and try again.",
+        error instanceof VoiceBudgetError
+          ? t("voiceBudget")
+          : error instanceof VoiceRequestError
+            ? t("voiceRequestFailed", { status: error.status })
+            : t(recorded ? "voiceResponseError" : "recordError"),
       );
     }
   }
 
   return (
     <>
-      <h1>Voice test</h1>
-      <p>Say a completed set, like “I did eight reps.” No workout is saved.</p>
-      <p>
-        Record sends up to 10 seconds of audio via Supabase to Sarvam for
-        transcription, interpretation and speech. Cancel stops the test. Reload
-        clears the code.
-      </p>
+      <h1>{t("voiceTest")}</h1>
+      <p>{t("voiceExample")}</p>
+      <p>{t("voicePrivacy")}</p>
       <label>
-        Demo code{" "}
+        {t("demoCode")}{" "}
         <input
           autoComplete="off"
           type="password"
@@ -179,30 +191,17 @@ export function VoiceTest() {
           }}
         />
       </label>
-      <label>
-        Language{" "}
-        <select
-          value={locale}
-          onChange={(event) => {
-            cancel();
-            setLocale(event.target.value as Locale);
-          }}
-        >
-          {locales.map((code) => (
-            <option key={code}>{code}</option>
-          ))}
-        </select>
-      </label>
+      <LanguageField value={locale} onChange={onLocale} />
       <div>
         {send ? (
-          <button onClick={send}>Send</button>
+          <button onClick={send}>{t("send")}</button>
         ) : (
           <button disabled={!enabled} onClick={record}>
-            Record
+            {t("record")}
           </button>
         )}
-        <button onClick={cancel}>Cancel</button>
-        {replay && <button onClick={replay}>Replay</button>}
+        <button onClick={cancel}>{t("cancel")}</button>
+        {replay && <button onClick={replay}>{t("replay")}</button>}
       </div>
       <p role="status">{status}</p>
       <div lang={locale}>

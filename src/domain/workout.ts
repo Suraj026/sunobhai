@@ -7,15 +7,23 @@ import {
   type WorkoutPlan,
 } from "./types";
 
+export type PlanErrorCode = keyof Preferences | "benchOnly" | "noEquipment";
+
 type PlanResult =
   | { ok: true; plan: WorkoutPlan }
-  | { ok: false; field: keyof Preferences; message: string };
+  | {
+      ok: false;
+      field: keyof Preferences;
+      code: PlanErrorCode;
+      message: string;
+    };
 
 export function generatePlan(preferences: Preferences): PlanResult {
   if (preferences.experience !== "Beginner") {
     return {
       ok: false,
       field: "experience",
+      code: "experience",
       message:
         "Choose Beginner to preview the available demonstration routine.",
     };
@@ -35,6 +43,7 @@ export function generatePlan(preferences: Preferences): PlanResult {
     return {
       ok: false,
       field: "days",
+      code: "days",
       message:
         "Choose one to three training days with a rest day between each.",
     };
@@ -47,6 +56,7 @@ export function generatePlan(preferences: Preferences): PlanResult {
     return {
       ok: false,
       field: "duration",
+      code: "duration",
       message: "Choose a 20-, 30- or 45-minute target.",
     };
   }
@@ -58,6 +68,7 @@ export function generatePlan(preferences: Preferences): PlanResult {
     return {
       ok: false,
       field: "equipment",
+      code: "equipment",
       message: "Choose from the listed equipment options.",
     };
   }
@@ -71,10 +82,12 @@ export function generatePlan(preferences: Preferences): PlanResult {
       (item) => item && available.includes(item.equipment),
     );
     if (!exercise) {
+      const benchOnly = available.includes("Bench");
       return {
         ok: false,
         field: "equipment",
-        message: available.includes("Bench")
+        code: benchOnly ? "benchOnly" : "noEquipment",
+        message: benchOnly
           ? "A bench alone has no demonstration plan. Select Machines or Dumbbells if available."
           : "Select Machines or Dumbbells if available to preview a plan.",
       };

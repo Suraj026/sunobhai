@@ -5,6 +5,11 @@ import {
 
 const base = "https://gdldbyedfyhnjmaxcypu.supabase.co/functions/v1/";
 export class VoiceBudgetError extends Error {}
+export class VoiceRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Voice request failed (${status}).`);
+  }
+}
 
 let demoCode = "";
 export function setDemoCode(code: string) {
@@ -29,7 +34,7 @@ async function post(
     redirect: "error",
   });
   if (res.status === 402) throw new VoiceBudgetError("Voice budget exhausted.");
-  if (!res.ok) throw new Error(`Voice request failed (${res.status}).`);
+  if (!res.ok) throw new VoiceRequestError(res.status);
   return res;
 }
 

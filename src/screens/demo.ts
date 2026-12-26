@@ -1,5 +1,6 @@
 import type { Exercise as CatalogueExercise } from "../domain/types";
 import { generatePlan } from "../domain/workout";
+import { normalizeReps } from "../i18n/input";
 
 const defaultResult = generatePlan({
   experience: "Beginner",
@@ -15,6 +16,5 @@ export type SessionStatus =
   "ready" | "active" | "paused" | "ended" | "pain-stopped";
 
 export function readReps(form: HTMLFormElement) {
-  const value = Number(new FormData(form).get("reps"));
-  return Number.isInteger(value) && value >= 1 && value <= 100 ? value : null;
+  return normalizeReps(String(new FormData(form).get("reps") ?? ""));
 }

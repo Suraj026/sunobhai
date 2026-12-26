@@ -1,4 +1,12 @@
-export const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const weekdays = [
+  "Mon",
+  "Tue",
+  "Wed",
+  "Thu",
+  "Fri",
+  "Sat",
+  "Sun",
+] as const;
 export const equipment = ["Machines", "Dumbbells", "Bench"] as const;
 export const durations = [20, 30, 45];
 export const movements = ["push", "legs", "pull"] as const;

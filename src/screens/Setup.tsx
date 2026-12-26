@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Locale } from "../../supabase/functions/_shared/input";
 import {
   Action,
@@ -14,25 +15,23 @@ import {
   type Preferences,
   type WorkoutPlan,
 } from "../domain/types";
-import { generatePlan } from "../domain/workout";
+import { generatePlan, type PlanErrorCode } from "../domain/workout";
 
 type LanguageProps = { locale: Locale; onLocale: (locale: Locale) => void };
 
 export function Welcome({ locale, onLocale }: LanguageProps) {
+  const { t } = useTranslation();
   return (
     <section className="welcome">
       <div className="welcome-copy">
         <Title>FitRaho</Title>
-        <p className="welcome-tagline">Find your gym rhythm.</p>
-        <p>
-          Plan your week, log your sets, and train one exercise at a time with
-          SunoBhai.
-        </p>
+        <p className="welcome-tagline">{t("welcomeTagline")}</p>
+        <p>{t("welcomeIntro")}</p>
         <LanguageField value={locale} onChange={onLocale} />
         <div className="actions">
-          <Action to="/onboarding">Get started</Action>
+          <Action to="/onboarding">{t("getStarted")}</Action>
           <Action to="/today" secondary>
-            Explore demo
+            {t("exploreDemo")}
           </Action>
         </div>
       </div>
@@ -48,17 +47,15 @@ export function Onboarding({
   preferences: Preferences;
   onSave: (plan: WorkoutPlan) => void;
 }) {
-  const [error, setError] = useState("");
+  const { t } = useTranslation();
+  const [error, setError] = useState<PlanErrorCode | null>(null);
   return (
     <>
-      <Title>Onboarding</Title>
-      <p className="intro">
-        Tell us how you want to train. You’ll preview a sample routine before
-        starting.
-      </p>
+      <Title>{t("onboarding")}</Title>
+      <p className="intro">{t("onboardingIntro")}</p>
       <form
         className="card setup-form"
-        onChange={() => setError("")}
+        onChange={() => setError(null)}
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
@@ -69,31 +66,33 @@ export function Onboarding({
             equipment: data.getAll("equipment").map(String),
           });
           if (result.ok) onSave(result.plan);
-          else setError(result.message);
+          else setError(result.code);
         }}
       >
         <div className="split-fields">
           <label className="field">
-            Experience
+            {t("experience")}
             <select name="experience" defaultValue={preferences.experience}>
-              <option>Beginner</option>
-              <option>Intermediate</option>
-              <option>Advanced</option>
+              <option value="Beginner">{t("experience.Beginner")}</option>
+              <option value="Intermediate">
+                {t("experience.Intermediate")}
+              </option>
+              <option value="Advanced">{t("experience.Advanced")}</option>
             </select>
           </label>
           <label className="field">
-            Session duration
+            {t("sessionDuration")}
             <select name="duration" defaultValue={preferences.duration}>
               {durations.map((minutes) => (
                 <option key={minutes} value={minutes}>
-                  {minutes} minutes
+                  {t("minutes", { count: minutes })}
                 </option>
               ))}
             </select>
           </label>
         </div>
         <fieldset>
-          <legend>Training days</legend>
+          <legend>{t("trainingDays")}</legend>
           <div className="choices">
             {weekdays.map((day) => (
               <label key={day} className="choice">
@@ -103,13 +102,13 @@ export function Onboarding({
                   value={day}
                   defaultChecked={preferences.days.includes(day)}
                 />
-                {day}
+                {t(`day.${day}`)}
               </label>
             ))}
           </div>
         </fieldset>
         <fieldset>
-          <legend>Available equipment</legend>
+          <legend>{t("availableEquipment")}</legend>
           <div className="choices">
             {equipment.map((item) => (
               <label key={item} className="choice">
@@ -119,20 +118,18 @@ export function Onboarding({
                   value={item}
                   defaultChecked={preferences.equipment.includes(item)}
                 />
-                {item}
+                {t(`equipment.${item}`)}
               </label>
             ))}
           </div>
         </fieldset>
-        <p className="muted">
-          This example is for adults 18+. Use it to explore the interface.
-        </p>
+        <p className="muted">{t("adultsOnly")}</p>
         {error && (
           <p className="feedback error" role="alert">
-            {error}
+            {t(`planError.${error}`)}
           </p>
         )}
-        <button type="submit">Preview plan</button>
+        <button type="submit">{t("previewPlan")}</button>
       </form>
     </>
   );
@@ -155,21 +152,21 @@ export function Settings({
   onClear: () => void;
   onInstall?: () => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [confirm, setConfirm] = useState(false);
   return (
     <>
-      <Title>Settings</Title>
+      <Title>{t("settings")}</Title>
       <section className="card settings">
-        <h2>Coach preferences</h2>
+        <h2>{t("coachPreferences")}</h2>
         <LanguageField value={locale} onChange={onLocale} />
-        <p className="muted">The sample interface is in English.</p>
         <label className="check">
           <input
             type="checkbox"
             checked={audio}
             onChange={(event) => onAudio(event.target.checked)}
           />{" "}
-          Coach audio preference
+          {t("coachAudio")}
         </label>
         <label className="check">
           <input
@@ -177,18 +174,15 @@ export function Settings({
             checked={consent}
             onChange={(event) => onConsent(event.target.checked)}
           />{" "}
-          Enable microphone preview
+          {t("enableMic")}
         </label>
-        <p className="muted">
-          The workout preview uses simulated voice feedback and never opens your
-          microphone.
-        </p>
+        <p className="muted">{t("simulatedCoach")}</p>
       </section>
       <section className="card settings">
-        <h2>Demo data</h2>
-        <p>Clear workout history and reset preferences in this browser.</p>
+        <h2>{t("demoData")}</h2>
+        <p>{t("clearDataIntro")}</p>
         {confirm ? (
-          <Sheet title="Clear demo data?">
+          <Sheet title={t("clearDataQuestion")}>
             <div className="actions">
               <button
                 type="button"
@@ -198,14 +192,14 @@ export function Settings({
                   setConfirm(false);
                 }}
               >
-                Confirm clear
+                {t("confirmClear")}
               </button>
               <button
                 type="button"
                 className="secondary"
                 onClick={() => setConfirm(false)}
               >
-                Cancel
+                {t("cancel")}
               </button>
             </div>
           </Sheet>
@@ -217,31 +211,22 @@ export function Settings({
               setConfirm(true);
             }}
           >
-            Clear demo data
+            {t("clearData")}
           </button>
         )}
       </section>
       <section className="card settings">
-        <h2>Install FitRaho</h2>
+        <h2>{t("install")}</h2>
         {onInstall ? (
           <button type="button" onClick={() => void onInstall()}>
-            Add to Home Screen
+            {t("addHome")}
           </button>
         ) : (
           <details>
-            <summary>Installation instructions</summary>
-            <p>
-              On iPhone or iPad, open FitRaho in Safari and choose Share, then
-              Add to Home Screen.
-            </p>
-            <p>
-              On Android, open the Chrome menu and choose Add to Home Screen or
-              Install app.
-            </p>
-            <p>
-              On a computer, look for Install in the browser menu or Add to Dock
-              in Safari’s File menu.
-            </p>
+            <summary>{t("installInstructions")}</summary>
+            <p>{t("installApple")}</p>
+            <p>{t("installAndroid")}</p>
+            <p>{t("installDesktop")}</p>
           </details>
         )}
       </section>

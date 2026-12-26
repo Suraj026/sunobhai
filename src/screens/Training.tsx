@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Action,
   CoachPortrait,
@@ -11,17 +12,19 @@ import {
   type Exercise as CatalogueExercise,
   type WorkoutPlan,
 } from "../domain/types";
+import { exerciseText } from "../i18n";
 import { readReps, type Exercise, type SessionStatus } from "./demo";
 
 function TrainingWeek({ days }: { days: readonly string[] }) {
+  const { t } = useTranslation();
   return (
-    <ul className="week" role="list" aria-label="Training week">
+    <ul className="week" role="list" aria-label={t("trainingWeek")}>
       {weekdays.map((day) => {
         const trainingDay = days.includes(day);
         return (
           <li key={day} className={trainingDay ? "training-day" : ""}>
-            <strong>{day}</strong>
-            <span>{trainingDay ? "Train" : "Rest"}</span>
+            <strong>{t(`day.${day}`)}</strong>
+            <span>{trainingDay ? t("train") : t("rest")}</span>
           </li>
         );
       })}
@@ -40,54 +43,51 @@ export function Today({
   targetMinutes: number;
   trainingDays: readonly string[];
 }) {
+  const { t } = useTranslation();
   const count = exercises.filter(
     (exercise) => typeof exercise.reps === "number",
   ).length;
   const locked = status === "ended" || status === "pain-stopped";
   return (
     <>
-      <Title>Today</Title>
+      <Title>{t("today")}</Title>
       <div className="today-grid">
         <section className="session-card">
-          <p className="session-label">Sample workout</p>
-          <h2>Full body strength</h2>
+          <p className="session-label">{t("sampleWorkout")}</p>
+          <h2>{t("fullBody")}</h2>
           <ul className="session-facts">
-            <li>
-              <strong>{targetMinutes} min</strong> target
-            </li>
-            <li>
-              <strong>{exercises.length}</strong> exercises
-            </li>
+            <li>{t("minuteTarget", { minutes: targetMinutes })}</li>
+            <li>{t("exerciseCount", { count: exercises.length })}</li>
           </ul>
           {status !== "ready" && (
             <p>
-              {count} of {exercises.length} sets logged
+              {t("setsProgress", { logged: count, total: exercises.length })}
             </p>
           )}
           <Action to={locked ? "/summary" : "/workout"}>
             {locked
-              ? "View summary"
+              ? t("viewSummary")
               : status === "active" || status === "paused"
-                ? "Resume workout"
-                : "Start workout"}
+                ? t("resumeWorkout")
+                : t("startWorkout")}
           </Action>
         </section>
         <figure className="coach-tile">
           <CoachPortrait />
-          <figcaption>SunoBhai, your coach</figcaption>
+          <figcaption>{t("coachName")}</figcaption>
         </figure>
       </div>
       <section className="next-up">
         <div className="section-heading">
-          <h2>Training week</h2>
+          <h2>{t("trainingWeek")}</h2>
           <Action to="/plan" secondary>
-            View weekly plan
+            {t("viewWeek")}
           </Action>
         </div>
         <TrainingWeek days={trainingDays} />
       </section>
       <section className="next-up">
-        <h2>In this workout</h2>
+        <h2>{t("inThisWorkout")}</h2>
         <ol className="exercise-list workout-list" role="list">
           {exercises.map((exercise, index) => (
             <li key={exercise.id}>
@@ -95,10 +95,10 @@ export function Today({
                 <span className="exercise-order" aria-hidden="true">
                   {index + 1}
                 </span>
-                {exercise.name}
+                {exerciseText(t, exercise)}
               </strong>
               <span>
-                {exercise.movement === "legs" ? "Lower body" : "Upper body"}
+                {exercise.movement === "legs" ? t("lowerBody") : t("upperBody")}
               </span>
             </li>
           ))}
@@ -109,38 +109,42 @@ export function Today({
 }
 
 export function Plan({ plan }: { plan: WorkoutPlan }) {
+  const { t } = useTranslation();
   const { template, preferences, exercises, estimatedSeconds } = plan;
   return (
     <>
-      <Title>Plan</Title>
-      <p className="intro">
-        Demonstration routine for exploring the app. Awaiting professional
-        review.
-      </p>
+      <Title>{t("plan")}</Title>
+      <p className="intro">{t("planIntro")}</p>
       <section className="card">
-        <h2>Training week</h2>
+        <h2>{t("trainingWeek")}</h2>
         <TrainingWeek days={preferences.days} />
         <Action to="/onboarding" secondary>
-          Edit preferences
+          {t("editPreferences")}
         </Action>
       </section>
       <section className="card">
-        <h2>Full body strength</h2>
+        <h2>{t("fullBody")}</h2>
         <p className="muted">
-          {template.minutes} min target · {Math.ceil(estimatedSeconds / 60)} min
-          estimated, including {template.warmupSeconds / 60} min warm-up and
-          rest
+          {t("planTiming", {
+            minutes: template.minutes,
+            estimate: Math.ceil(estimatedSeconds / 60),
+            warmup: template.warmupSeconds / 60,
+          })}
         </p>
         {exercises.map((exercise) => (
           <details key={exercise.id}>
-            <summary>{exercise.name}</summary>
+            <summary>{exerciseText(t, exercise)}</summary>
             <p>
-              {exercise.equipmentLabel} · {template.sets}{" "}
-              {template.sets === 1 ? "set" : "sets"} of {template.reps} reps ·{" "}
-              {template.restSeconds}s rest
+              {exerciseText(t, exercise, "equipmentLabel")} ·{" "}
+              {t("setTarget", {
+                count: template.sets,
+                reps: template.reps,
+                seconds: template.restSeconds,
+              })}
             </p>
             <p>
-              {exercise.setup} {exercise.instruction}
+              {exerciseText(t, exercise, "setup")}{" "}
+              {exerciseText(t, exercise, "instruction")}
             </p>
             <a
               className="button secondary"
@@ -148,17 +152,18 @@ export function Plan({ plan }: { plan: WorkoutPlan }) {
               target="_blank"
               rel="noreferrer"
             >
-              Exercise source (opens in new tab)
+              {t("exerciseSource")}
             </a>
           </details>
         ))}
       </section>
-      <Action to="/today">Go to Today</Action>
+      <Action to="/today">{t("goToday")}</Action>
     </>
   );
 }
 
 function RestTimer({ until }: { until: number }) {
+  const { t } = useTranslation();
   const [now, setNow] = useState(Date.now);
   const remaining = Math.max(0, Math.ceil((until - now) / 1000));
   useEffect(() => {
@@ -174,10 +179,10 @@ function RestTimer({ until }: { until: number }) {
       </p>
       <p className="muted" role="status">
         {remaining
-          ? "Rest timer running"
+          ? t("restRunning")
           : until
-            ? "Rest complete"
-            : "Rest timer ready"}
+            ? t("restComplete")
+            : t("restReady")}
       </p>
     </>
   );
@@ -190,6 +195,7 @@ function MicrophonePreview({
   enabled: boolean;
   onEnable: () => void;
 }) {
+  const { t } = useTranslation();
   const [mic, setMic] = useState<"idle" | "recording" | "checking" | "error">(
     "idle",
   );
@@ -201,9 +207,7 @@ function MicrophonePreview({
 
   return (
     <>
-      {!enabled && (
-        <p className="muted">Simulated voice controls. No audio is recorded.</p>
-      )}
+      {!enabled && <p className="muted">{t("simulatedMic")}</p>}
       <div className="actions">
         <button
           type="button"
@@ -216,10 +220,10 @@ function MicrophonePreview({
           }
         >
           {!enabled
-            ? "Enable microphone preview"
+            ? t("enableMic")
             : mic === "recording"
-              ? "Stop recording"
-              : "Try microphone"}
+              ? t("stopRecording")
+              : t("tryMic")}
         </button>
         {(mic === "recording" || mic === "checking") && (
           <button
@@ -227,20 +231,20 @@ function MicrophonePreview({
             className="secondary"
             onClick={() => setMic("idle")}
           >
-            Cancel microphone
+            {t("cancelMic")}
           </button>
         )}
       </div>
       <p role="status" className="status-line">
         {mic === "recording"
-          ? "Recording (demo)"
+          ? t("demoRecording")
           : mic === "checking"
-            ? "Checking demo recording…"
+            ? t("checkingDemo")
             : ""}
       </p>
       {mic === "error" && (
         <p role="alert" className="feedback error">
-          The demo didn’t recognize a command. Log your set manually.
+          {t("demoUnsupported")}
         </p>
       )}
     </>
@@ -264,6 +268,10 @@ export function Workout({
   onSet: (reps: number) => void;
   onEnd: () => void;
 }) {
+  const {
+    t,
+    i18n: { language: locale },
+  } = useTranslation();
   const [sheet, setSheet] = useState<"log" | "end" | null>(null);
   const current = exercises.find((exercise) => exercise.reps === undefined);
   const logged = exercises.filter(
@@ -272,46 +280,48 @@ export function Workout({
 
   return (
     <>
-      <Title>Workout</Title>
+      <Title>{t("workout")}</Title>
       <p className="intro">
-        Full body strength <span aria-hidden="true">/</span> Demo logging, one
-        sample set per exercise
+        {t("fullBody")} <span aria-hidden="true">/</span> {t("demoLogging")}
       </p>
       <div className="workout-grid">
         <section className="card current-exercise">
           <p className="muted">
             {current
-              ? `Exercise ${exercises.indexOf(current) + 1} of ${exercises.length}`
-              : "All exercises reviewed"}
+              ? t("exerciseProgress", {
+                  current: exercises.indexOf(current) + 1,
+                  total: exercises.length,
+                })
+              : t("allExercisesReviewed")}
           </p>
-          <h2>{current?.name ?? "Workout ready to finish"}</h2>
-          {current && <p>{current.equipmentLabel}</p>}
+          <h2>{current ? exerciseText(t, current) : t("readyToFinish")}</h2>
+          {current && <p>{exerciseText(t, current, "equipmentLabel")}</p>}
           <progress
             value={logged}
             max={exercises.length}
-            aria-label="Sets logged"
+            aria-label={t("setsLogged")}
           />
           <p className="muted">
-            {logged} of {exercises.length} sets logged
+            {t("setsProgress", { logged, total: exercises.length })}
           </p>
           {current && (
             <div className="actions">
               <button type="button" onClick={() => setSheet("log")}>
-                Log set
+                {t("logSet")}
               </button>
               <Action to="/adjustment" secondary>
-                Adjust workout
+                {t("adjustWorkout")}
               </Action>
             </div>
           )}
         </section>
-        <section className="card rest-card" aria-label="Rest timer">
-          <h2>Rest timer</h2>
+        <section className="card rest-card" aria-label={t("restTimer")}>
+          <h2>{t("restTimer")}</h2>
           <RestTimer key={until} until={until} />
         </section>
       </div>
       {sheet === "log" && current && (
-        <Sheet title="Log a set">
+        <Sheet title={t("logSetTitle")}>
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -324,13 +334,13 @@ export function Workout({
           >
             <RepsField />
             <div className="actions">
-              <button type="submit">Confirm set</button>
+              <button type="submit">{t("confirmSet")}</button>
               <button
                 type="button"
                 className="secondary"
                 onClick={() => setSheet(null)}
               >
-                Cancel
+                {t("cancel")}
               </button>
             </div>
           </form>
@@ -339,12 +349,12 @@ export function Workout({
       <section className="card coach-panel">
         <CoachPortrait />
         <div>
-          <h2>Coach</h2>
+          <h2>{t("coach")}</h2>
           {offline ? (
-            <p className="muted">Microphone preview is paused offline.</p>
+            <p className="muted">{t("micOffline")}</p>
           ) : (
             <MicrophonePreview
-              key={current?.id}
+              key={`${locale}:${current?.id}`}
               enabled={consent}
               onEnable={onConsent}
             />
@@ -352,20 +362,18 @@ export function Workout({
         </div>
       </section>
       {sheet === "end" ? (
-        <Sheet title="End this workout?">
-          <p>
-            See your logged sets and any remaining exercises in the summary.
-          </p>
+        <Sheet title={t("endQuestion")}>
+          <p>{t("endIntro")}</p>
           <div className="actions">
             <button type="button" onClick={onEnd}>
-              Confirm end
+              {t("confirmEnd")}
             </button>
             <button
               type="button"
               className="secondary"
               onClick={() => setSheet(null)}
             >
-              Cancel
+              {t("cancel")}
             </button>
           </div>
         </Sheet>
@@ -375,7 +383,7 @@ export function Workout({
           className="secondary"
           onClick={() => setSheet("end")}
         >
-          End workout
+          {t("endWorkout")}
         </button>
       )}
     </>
@@ -391,18 +399,19 @@ export function Adjustment({
   alternative: CatalogueExercise | undefined;
   onConfirm: (change: "swap" | "skip") => void;
 }) {
+  const { t } = useTranslation();
   const [skip, setSkip] = useState(false);
   const swap = skip ? undefined : alternative;
   return (
     <>
-      <Title>Adjustment</Title>
+      <Title>{t("adjustment")}</Title>
       {!current ? (
         <div className="card">
-          <p>There are no remaining exercises to adjust.</p>
-          <Action to="/workout">Back to workout</Action>
+          <p>{t("noRemaining")}</p>
+          <Action to="/workout">{t("backWorkout")}</Action>
         </div>
       ) : (
-        <Sheet title="Review a change">
+        <Sheet title={t("reviewChange")}>
           {alternative && (
             <label className="check">
               <input
@@ -410,33 +419,29 @@ export function Adjustment({
                 checked={skip}
                 onChange={(event) => setSkip(event.target.checked)}
               />{" "}
-              Skip instead of swapping
+              {t("skipInstead")}
             </label>
           )}
           <dl className="comparison">
             <div>
-              <dt>Before</dt>
-              <dd>{current.name}</dd>
+              <dt>{t("before")}</dt>
+              <dd>{exerciseText(t, current)}</dd>
             </div>
             <div>
-              <dt>After</dt>
-              <dd>{swap?.name ?? "Skip this exercise"}</dd>
+              <dt>{t("after")}</dt>
+              <dd>{swap ? exerciseText(t, swap) : t("skipExercise")}</dd>
             </div>
           </dl>
-          <p>
-            {swap
-              ? "The machine is busy in this example. Preview a dumbbell alternative."
-              : "This exercise will appear as skipped in your summary."}
-          </p>
+          <p>{swap ? t("swapIntro") : t("skipIntro")}</p>
           <div className="actions">
             <button
               type="button"
               onClick={() => onConfirm(swap ? "swap" : "skip")}
             >
-              Confirm change
+              {t("confirmChange")}
             </button>
             <Action to="/workout" secondary>
-              Cancel
+              {t("cancel")}
             </Action>
           </div>
         </Sheet>
@@ -446,6 +451,7 @@ export function Adjustment({
 }
 
 export function ClosedWorkout({ pain }: { pain: boolean }) {
+  const { t } = useTranslation();
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (pain) title.current?.focus();
@@ -453,18 +459,18 @@ export function ClosedWorkout({ pain }: { pain: boolean }) {
   return (
     <>
       <h1 ref={title} tabIndex={-1}>
-        {pain ? "Session stopped" : "Workout ended"}
+        {pain ? t("sessionStopped") : t("workoutEnded")}
       </h1>
       <section
         className="card"
-        aria-label={pain ? "Pain stop" : "Workout outcome"}
+        aria-label={pain ? t("painOutcome") : t("workoutOutcome")}
       >
         {pain && (
           <p role="alert" className="feedback error">
-            You stopped this session because of pain. It cannot be resumed.
+            {t("painMessage")}
           </p>
         )}
-        <Action to="/summary">View summary</Action>
+        <Action to="/summary">{t("viewSummary")}</Action>
       </section>
     </>
   );
@@ -477,6 +483,7 @@ export function Summary({
   exercises: readonly Exercise[];
   status: SessionStatus;
 }) {
+  const { t } = useTranslation();
   const logged = exercises.filter(
     (exercise) => typeof exercise.reps === "number",
   ).length;
@@ -484,45 +491,45 @@ export function Summary({
   const complete =
     logged > 0 && exercises.every((exercise) => exercise.reps !== undefined);
   const preview = [
-    "8 reps (sample)",
-    "Skipped (sample)",
-    "Not completed (sample)",
+    t("sampleReps", { reps: 8 }),
+    t("sampleSkipped"),
+    t("sampleIncomplete"),
   ];
   return (
     <>
-      <Title>Summary</Title>
+      <Title>{t("summary")}</Title>
       <section className="card">
         <h2>
           {status === "pain-stopped"
-            ? "Session stopped"
+            ? t("sessionStopped")
             : status === "ready"
-              ? "Sample workout summary"
+              ? t("sampleSummary")
               : !closed
-                ? "Workout in progress"
+                ? t("workoutInProgress")
                 : complete
-                  ? "Workout complete"
-                  : "Workout ended early"}
+                  ? t("workoutComplete")
+                  : t("endedEarly")}
         </h2>
         <ul className="exercise-list">
           {exercises.map((exercise, i) => (
-            <li key={exercise.name}>
-              <strong>{exercise.name}</strong>
+            <li key={exercise.id}>
+              <strong>{exerciseText(t, exercise)}</strong>
               <span>
                 {status === "ready"
                   ? preview[i]
                   : typeof exercise.reps === "number"
-                    ? `${exercise.reps} reps`
+                    ? t("reps", { count: exercise.reps })
                     : exercise.reps === null
-                      ? "Skipped"
-                      : "Not completed"}
+                      ? t("skipped")
+                      : t("incomplete")}
               </span>
             </li>
           ))}
         </ul>
         <div className="actions">
-          <Action to="/history">View history</Action>
+          <Action to="/history">{t("viewHistory")}</Action>
           <Action to="/today" secondary>
-            Back to Today
+            {t("backToday")}
           </Action>
         </div>
       </section>
@@ -537,49 +544,60 @@ export function History({
 }: {
   exercises: readonly Exercise[];
   sampleReps: number | null;
-  onCorrect: (name: string, reps: number) => void;
+  onCorrect: (id: string, reps: number) => void;
 }) {
+  const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState<string | null>(null);
   const entries = [
-    ...exercises.filter((exercise) => typeof exercise.reps === "number"),
+    ...exercises.flatMap((exercise) =>
+      typeof exercise.reps === "number"
+        ? [
+            {
+              id: exercise.id,
+              label: exerciseText(t, exercise),
+              reps: exercise.reps,
+            },
+          ]
+        : [],
+    ),
     ...(sampleReps === null
       ? []
-      : [{ name: "Sample leg press", reps: sampleReps }]),
+      : [{ id: "sample", label: t("sampleLegPress"), reps: sampleReps }]),
   ];
   return (
     <>
-      <Title>History</Title>
+      <Title>{t("history")}</Title>
       <section className="card">
-        <h2>{entries.length ? "Previous workouts" : "No workouts yet"}</h2>
+        <h2>{entries.length ? t("previousWorkouts") : t("noWorkouts")}</h2>
         {entries.length ? (
           <ul className="exercise-list history-list">
-            {entries.map((exercise) => (
-              <li key={exercise.name}>
+            {entries.map((entry) => (
+              <li key={entry.id}>
                 <div>
-                  <strong>{exercise.name}</strong>
-                  <p>{exercise.reps} reps</p>
+                  <strong>{entry.label}</strong>
+                  <p>{t("reps", { count: entry.reps })}</p>
                 </div>
-                {editing === exercise.name ? (
-                  <Sheet title="Correct logged reps">
+                {editing === entry.id ? (
+                  <Sheet title={t("correctReps")}>
                     <form
                       onSubmit={(event) => {
                         event.preventDefault();
                         const reps = readReps(event.currentTarget);
                         if (reps !== null) {
-                          onCorrect(exercise.name, reps);
+                          onCorrect(entry.id, reps);
                           setEditing(null);
                         }
                       }}
                     >
-                      <RepsField defaultValue={exercise.reps ?? undefined} />
+                      <RepsField defaultValue={entry.reps} />
                       <div className="actions">
-                        <button type="submit">Save correction</button>
+                        <button type="submit">{t("saveCorrection")}</button>
                         <button
                           type="button"
                           className="secondary"
                           onClick={() => setEditing(null)}
                         >
-                          Cancel
+                          {t("cancel")}
                         </button>
                       </div>
                     </form>
@@ -588,10 +606,12 @@ export function History({
                   <button
                     type="button"
                     className="secondary"
-                    aria-label={`Correct ${exercise.name.toLowerCase()}`}
-                    onClick={() => setEditing(exercise.name)}
+                    aria-label={t("correctExercise", {
+                      exercise: entry.label.toLocaleLowerCase(i18n.language),
+                    })}
+                    onClick={() => setEditing(entry.id)}
                   >
-                    Correct set
+                    {t("correctSet")}
                   </button>
                 )}
               </li>
@@ -599,8 +619,8 @@ export function History({
           </ul>
         ) : (
           <>
-            <p>Your logged sets will appear here after you end a workout.</p>
-            <Action to="/today">Go to Today</Action>
+            <p>{t("historyEmpty")}</p>
+            <Action to="/today">{t("goToday")}</Action>
           </>
         )}
       </section>

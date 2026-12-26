@@ -1,11 +1,13 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Locale } from "../../supabase/functions/_shared/input";
 import coach from "../assets/coach.webp";
+import { normalizeReps } from "../i18n/input";
 
 const languageNames: Record<Locale, string> = {
   "en-IN": "English",
-  "hi-IN": "हिन्दी",
+  "hi-IN": "हिंदी",
   "gu-IN": "ગુજરાતી",
   "mr-IN": "मराठी",
   "ta-IN": "தமிழ்",
@@ -18,9 +20,10 @@ export function LanguageField({
   value: Locale;
   onChange: (locale: Locale) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <label className="field">
-      Language
+    <label className="field language-field">
+      {t("language")}
       <select
         value={value}
         onChange={(event) => onChange(event.target.value as Locale)}
@@ -36,11 +39,12 @@ export function LanguageField({
 }
 
 export function CoachPortrait({ className }: { className?: string }) {
+  const { t } = useTranslation();
   return (
     <img
       className={className}
       src={coach}
-      alt="Illustration of SunoBhai, the FitRaho coach, holding a dumbbell"
+      alt={t("coachPortrait")}
       width="1200"
       height="800"
     />
@@ -95,16 +99,21 @@ export function Sheet({
 }
 
 export function RepsField({ defaultValue = 8 }: { defaultValue?: number }) {
+  const { t } = useTranslation();
+  const error = t("repsError");
   return (
     <label className="field">
-      Reps
+      {t("repsField")}
       <input
         name="reps"
-        type="number"
+        type="text"
         inputMode="numeric"
-        min="1"
-        max="100"
-        step="1"
+        onChange={({ currentTarget: input }) =>
+          input.setCustomValidity(
+            normalizeReps(input.value) === null ? error : "",
+          )
+        }
+        onInvalid={({ currentTarget: input }) => input.setCustomValidity(error)}
         required
         defaultValue={defaultValue}
       />

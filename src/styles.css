@@ -1,3 +1,30 @@
+@font-face {
+  font-family: "Noto Sans Devanagari Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2")
+    format("woff2");
+  unicode-range: U+0900-097F, U+A8E0-A8FF;
+}
+
+@font-face {
+  font-family: "Noto Sans Gujarati Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/noto-sans-gujarati/files/noto-sans-gujarati-gujarati-wght-normal.woff2")
+    format("woff2");
+  unicode-range: U+0A80-0AFF;
+}
+
+@font-face {
+  font-family: "Noto Sans Tamil Variable";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/noto-sans-tamil/files/noto-sans-tamil-tamil-wght-normal.woff2")
+    format("woff2");
+  unicode-range: U+0B80-0BFF;
+}
+
 :root {
   color-scheme: light;
   --chalk: #f7f7f1;
@@ -20,7 +47,10 @@
   background: var(--chalk);
   color: var(--ink);
   font:
-    100% / 1.5 system-ui,
+    100% / 1.5 "Noto Sans Devanagari Variable",
+    "Noto Sans Gujarati Variable",
+    "Noto Sans Tamil Variable",
+    system-ui,
     sans-serif;
   scroll-padding-block-end: calc(5rem + env(safe-area-inset-bottom));
 }
@@ -57,6 +87,10 @@ h2 {
   font-size: clamp(1.35rem, 3vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.042em;
+}
+:root:is(:lang(hi), :lang(gu), :lang(mr), :lang(ta)) :is(h1, h2) {
+  line-height: 1.2;
+  letter-spacing: normal;
 }
 p {
   max-inline-size: 58ch;
@@ -142,7 +176,7 @@ select {
   background: var(--paper);
   color: var(--ink);
 }
-input[type="number"] {
+input[name="reps"] {
   max-inline-size: 8rem;
 }
 input[type="checkbox"] {
@@ -245,6 +279,9 @@ legend {
 }
 .rail-action {
   font-weight: 700;
+}
+.rail .language-field {
+  margin-block: 0.4rem;
 }
 .dashboard main,
 .dedicated main {
@@ -527,6 +564,8 @@ form > * + * {
   border: 1px solid transparent;
   border-radius: 0.9rem;
   background: #ebede4;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 .week span {
   font-size: 0.85em;

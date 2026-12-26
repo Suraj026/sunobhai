@@ -24,12 +24,13 @@ The browser holds the demo code in memory. Supabase holds the Sarvam key and ser
 
 ## Current status
 
+- **Task 8 complete for the demo.** English, Hindi, Gujarati, Marathi, and Tamil passed automated localization checks and the project owner's interface and safety review. Change the language from the welcome screen, Settings, or the workout header.
 - **Task 7 complete.** IndexedDB preserves workout history and terminal pain stops across reloads. Active workouts reopen paused. After the first successful precache, plan review, manual logging, history, and pain stop work offline. App updates wait until the workout is closed and local changes are saved. The exit gate passed in Chromium and WebKit.
 - **Task 6 complete.** The TypeScript workout engine handles session transitions, set logging and corrections, confirmed substitutions, and undo. A pain stop ends the session immediately, preserves confirmed sets, and cancels pending changes. All 82 state-machine tests passed with 98.64% workout branch coverage.
 - **Task 5 complete for the demo.** Onboarding generates beginner plans for 20-, 30-, and 45-minute targets on one to three nonconsecutive days. The preview uses selected machines or dumbbells and shows estimates that include warm-up and rest. The catalogue is for demonstration until a qualified reviewer signs off on exercise guidance and adjustment bounds.
 - **Task 4 complete.** The FitRaho preview includes onboarding, a weekly plan, manual set logging, workout adjustments, a rest timer, and a session summary. It uses sample data and simulated microphone feedback.
 - **Available.** A protected `/voice-test` demo records rep counts and speaks a reply. It does not save workouts.
-- **Verified on phones.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
+- **Task 3 phone checks.** Live recognition and playback passed in English, Hindi, Gujarati, Marathi, and Tamil on Android Chrome and iPhone Safari.
 - **Task 3 closed.** Phone testing showed similar latency on Wi-Fi and mobile data. Checks for microphone release and tapping Record to interrupt speech on both phones carry forward to the full voice interface.
 - **Planned.** Integrate live voice coaching into the workout screens.
 
@@ -55,7 +56,7 @@ npm run start -- --host localhost --port 5173 --strictPort
 
 Open FitRaho and select **Get started**, choose your preferences, and select **Preview plan** to generate a demo routine. Select **Explore demo → Start workout** to try the default routine. Use **Log set** or **Adjust workout**, then confirm the change. **Pain / Stop session** ends the session and stays in effect after reload once saved. [Open the local workout demo](http://localhost:5173/)
 
-The local voice test can reach the configured hosted backend with a valid demo code and available provider quota. [Open the local voice test](http://localhost:5173/voice-test)
+Use the development server at `http://localhost:5173` for the local voice test. The hosted service allows that exact local origin and requires a valid demo code and available provider quota. Uploads from the production preview at `http://127.0.0.1:4173` are rejected. [Open the local voice test](http://localhost:5173/voice-test)
 
 ### Try offline workouts
 
@@ -110,12 +111,26 @@ npx supabase@2.122.1 db start
 npm run test:db
 ```
 
+### Localization review
+
+Run `npm run test:i18n` to check dictionary completeness, interpolation, units, and exercise aliases. For release, have a native reader review each of `en-IN`, `hi-IN`, `gu-IN`, `mr-IN`, and `ta-IN` in the production preview.
+
+1. Open every screen in the selected language. Check navigation, settings, onboarding validation, exercise names and instructions, adjustment confirmations, history, and the voice-test prompts. Check the script and accessible names at phone width.
+2. Start a workout and log a set. Switch languages from the workout header, then reload. Check the current exercise, recorded reps, and time units. Review the decimal weight label and exercise aliases in the locale dictionary and alias lookup.
+3. Try **Pain / Stop session** during an active workout. Check that the localized warning clearly says the session cannot be resumed and previously confirmed sets remain available. Review the 18+ scope and demonstration guidance as well.
+4. Record the locale, reviewer, date, and pass or requested edits for both the interface and safety copy. Run the affected review again after corrections.
+
+Task 8 passed 37 checks covering 209 translation keys per locale. Its follow-up browser tests used synthetic recordings and mocked replies. Independent review of the new voice response error remains pending.
+
+[Locale dictionaries](src/i18n/locales) · [Exercise alias lookup](src/i18n/input.ts)
+
 ## Troubleshoot the demo
 
 | Symptom                        | What to check                                                                                                       |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `401`                          | Re-enter the demo code.                                                                                             |
 | `403`                          | Match `WEB_ORIGIN` to the deployed frontend's origin.                                                               |
-| Voice budget exhausted (`402`) | Check `DAILY_PROVIDER_LIMIT` and the calls reserved for the current UTC day.                                        |
+| No voice response received     | The recording finished, but the app could not get a response. Check the connection and the voice-test URL.          |
+| Voice budget exhausted (`402`) | Check `DAILY_PROVIDER_LIMIT` and the calls reserved for the current UTC day. A limit of `0` pauses live voice.      |
 | `429`                          | Wait for the minute rate limit to reset.                                                                            |
 | Request timed out              | Try again after checking the connection. The client allows 15 seconds per request, including the response download. |

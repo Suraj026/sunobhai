@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { I18nextProvider, useTranslation } from "react-i18next";
 import {
   Link,
   NavLink,
@@ -8,7 +9,7 @@ import {
   useNavigate,
 } from "react-router";
 import type { Locale } from "../supabase/functions/_shared/input";
-import { Action, Title } from "./components/ui";
+import { Action, LanguageField, Title } from "./components/ui";
 import { catalogue } from "./domain/catalogue";
 import {
   confirmAction,
@@ -19,6 +20,7 @@ import {
   type Intent,
   type WorkoutSession,
 } from "./domain/workout";
+import { translations } from "./i18n";
 import { usePwa } from "./pwa";
 import { defaultPlan, type Exercise, type SessionStatus } from "./screens/demo";
 import { Onboarding, Settings, Welcome } from "./screens/Setup";
@@ -36,11 +38,11 @@ import { useWorkout } from "./storage/use-workout";
 import { VoiceTest } from "./voice/VoiceTest";
 
 const navigation = [
-  ["/today", "Today"],
-  ["/plan", "Plan"],
-  ["/history", "History"],
-  ["/settings", "Settings"],
-];
+  ["/today", "today"],
+  ["/plan", "plan"],
+  ["/history", "history"],
+  ["/settings", "settings"],
+] as const;
 
 const legacyPainKey = "sunobhai-demo-pain-stop";
 
@@ -78,6 +80,8 @@ export function App() {
     sampleReps,
     sessions,
   } = snapshot;
+  const i18n = translations[locale];
+  const { t } = i18n;
   const plan = snapshot.plan ?? defaultPlan;
   const session = sessions.at(-1);
   const status: SessionStatus =
@@ -116,6 +120,10 @@ export function App() {
           ({ id }) => id === swap.proposal.change.replacement?.catalogueId,
         )
       : undefined;
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   useEffect(() => {
     function updateNetwork() {
@@ -229,7 +237,9 @@ export function App() {
   }
 
   function changeLocale(locale: Locale) {
-    update((latest) => ({ ...latest, locale }));
+    update((latest) =>
+      latest.locale === locale ? latest : { ...latest, locale },
+    );
   }
 
   function logSet(reps: number) {
@@ -264,12 +274,12 @@ export function App() {
   if (storage === "loading") {
     return (
       <main className="app">
-        <p role="status">Loading workout data…</p>
+        <p role="status">{t("loading")}</p>
       </main>
     );
   }
 
-  return (
+  const content = (
     <div className={dedicated ? "app dedicated" : "app dashboard"}>
       <a
         href="#content"
@@ -279,7 +289,7 @@ export function App() {
           focusContent();
         }}
       >
-        Skip to content
+        {t("skipContent")}
       </a>
       <header className="rail">
         <Link className="brand" to={dedicated ? "/" : "/today"}>
@@ -287,14 +297,15 @@ export function App() {
         </Link>
         {dedicated && path !== "/" && (
           <Link className="rail-action" to="/today">
-            Today
+            {t("today")}
           </Link>
         )}
+        {training && <LanguageField value={locale} onChange={changeLocale} />}
         {!dedicated && (
-          <nav className="navigation" aria-label="Main navigation">
+          <nav className="navigation" aria-label={t("mainNavigation")}>
             {navigation.map(([url, name]) => (
               <NavLink key={url} to={url}>
-                {name}
+                {t(name)}
               </NavLink>
             ))}
           </nav>
@@ -311,26 +322,22 @@ export function App() {
             role="status"
             className={offline ? "feedback offline" : "visually-hidden"}
           >
-            {offline
-              ? "You’re offline. Manual controls still work on this page."
-              : ""}
+            {offline ? t("offline") : ""}
           </p>
         )}
         {pwa.offlineReady && !offline && (
           <p className="feedback" role="status">
-            Ready for offline use.
+            {t("offlineReady")}
           </p>
         )}
         {pwa.updateReady && (
           <div className="feedback">
             <p role="status">
-              {updateAllowed
-                ? "An app update is ready."
-                : "Update ready. Finish the workout and save your data to install it."}
+              {updateAllowed ? t("updateReady") : t("updateWaiting")}
             </p>
             {updateAllowed && (
               <button type="button" onClick={() => void pwa.update(canUpdate)}>
-                Update app
+                {t("updateApp")}
               </button>
             )}
           </div>
@@ -339,17 +346,17 @@ export function App() {
           <div className="feedback error">
             <p role="alert">
               {storage === "conflict"
-                ? "Workout data is unsaved because another tab changed it. Load the saved workout to continue."
-                : "Workout data is unsaved. Keep this page open and retry saving."}
+                ? t("storageConflict")
+                : t("storageError")}
             </p>
             <button type="button" className="secondary" onClick={retry}>
-              {storage === "conflict" ? "Load saved workout" : "Retry saving"}
+              {storage === "conflict" ? t("loadSaved") : t("retrySaving")}
             </button>
           </div>
         )}
         {storage === "saved" && snapshot.storageRevision > 0 && (
           <p className="feedback" role="status">
-            Workout data saved.
+            {t("workoutSaved")}
           </p>
         )}
         <Routes>
@@ -450,17 +457,13 @@ export function App() {
               <History
                 exercises={closed ? exercises : []}
                 sampleReps={sampleReps}
-                onCorrect={(name, reps) => {
-                  if (name === "Sample leg press") {
+                onCorrect={(id, reps) => {
+                  if (id === "sample") {
                     update((latest) => ({ ...latest, sampleReps: reps }));
                   } else {
-                    const exercise = exercises.find(
-                      (item) => item.name === name,
-                    );
                     const instance = session?.exercises.find(
                       (item) =>
-                        item.catalogueId === exercise?.id &&
-                        item.status !== "replaced",
+                        item.catalogueId === id && item.status !== "replaced",
                     );
                     const set = session?.sets.find(
                       (item) => item.exerciseId === instance?.id,
@@ -494,13 +497,16 @@ export function App() {
               />
             }
           />
-          <Route path="/voice-test" element={<VoiceTest />} />
+          <Route
+            path="/voice-test"
+            element={<VoiceTest locale={locale} onLocale={changeLocale} />}
+          />
           <Route
             path="*"
             element={
               <>
-                <Title>Page not found</Title>
-                <Action to="/">Back to home</Action>
+                <Title>{t("pageMissing")}</Title>
+                <Action to="/">{t("backHome")}</Action>
               </>
             }
           />
@@ -508,13 +514,14 @@ export function App() {
         {training && session && !closed && (
           <div className="pain-bar">
             <button type="button" className="danger" onClick={stopWorkout}>
-              Pain / Stop session
+              {t("painStop")}
             </button>
           </div>
         )}
       </main>
     </div>
   );
+  return <I18nextProvider i18n={i18n}>{content}</I18nextProvider>;
 }
 
 function PausedWorkout({
@@ -524,12 +531,13 @@ function PausedWorkout({
   paused: boolean;
   onContinue: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <>
-      <Title>Workout</Title>
-      {paused && <p>Your saved workout is paused.</p>}
+      <Title>{t("workout")}</Title>
+      {paused && <p>{t("paused")}</p>}
       <button type="button" onClick={onContinue}>
-        {paused ? "Resume workout" : "Start workout"}
+        {paused ? t("resumeWorkout") : t("startWorkout")}
       </button>
     </>
   );

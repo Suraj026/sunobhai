@@ -1,64 +1,74 @@
 import { expect, test } from "@playwright/test";
 
-test("all nine screens open through a manual workout journey", async ({
+test("all nine screens open through a manual workout journey in Hindi", async ({
   page,
 }) => {
   await page.clock.setFixedTime(Date.now());
   const main = page.getByRole("main");
   const heading = (name: string) =>
-    main.getByRole("heading", { name, exact: true });
-  const nav = page.getByRole("navigation", { name: "Main navigation" });
+    main.getByRole("heading", { name, exact: true, level: 1 });
+  const nav = page.getByRole("navigation", { name: "मुख्य नेविगेशन" });
   await page.goto("/");
   await expect(heading("FitRaho")).toBeVisible();
-  await page.getByLabel("Language").selectOption("hi-IN");
-  await page.getByRole("link", { name: "Get started" }).click();
-  await expect(heading("Onboarding")).toBeVisible();
-  await page.getByLabel("Fri", { exact: true }).click();
-  await page.getByRole("button", { name: "Preview plan" }).click();
-  await expect(heading("Plan")).toBeVisible();
-  await nav.getByRole("link", { name: "Today" }).click();
-  await expect(heading("Today")).toBeVisible();
-  const week = main.getByRole("list", { name: "Training week" });
+  await page
+    .getByRole("combobox", { name: "Language", exact: true })
+    .selectOption("hi-IN");
+  await page.getByRole("link", { name: "शुरू करें" }).click();
+  await expect(heading("अपनी ट्रेनिंग सेट करें")).toBeVisible();
+  await page.getByLabel("शुक्र", { exact: true }).click();
+  await page.getByRole("button", { name: "योजना देखें" }).click();
+  await expect(heading("योजना")).toBeVisible();
+  await nav.getByRole("link", { name: "आज" }).click();
+  await expect(heading("आज")).toBeVisible();
+  const week = main.getByRole("list", { name: "हफ़्ते की ट्रेनिंग" });
   await expect(
-    week.getByRole("listitem").filter({ hasText: "Train" }),
+    week.getByRole("listitem").filter({ hasText: "ट्रेनिंग" }),
   ).toHaveCount(2);
-  await page.getByRole("link", { name: "Start workout" }).click();
-  await expect(heading("Workout")).toBeVisible();
-  await page.getByRole("link", { name: "Adjust workout" }).click();
-  await expect(heading("Adjustment")).toBeVisible();
-  await page.getByRole("button", { name: "Confirm change" }).click();
+  await page.getByRole("link", { name: "वर्कआउट शुरू करें" }).click();
+  await expect(heading("वर्कआउट")).toBeVisible();
+  await page.getByRole("link", { name: "वर्कआउट बदलें" }).click();
+  await expect(heading("वर्कआउट में बदलाव")).toBeVisible();
+  await page.getByRole("button", { name: "बदलाव की पुष्टि करें" }).click();
   await expect(
-    main.getByRole("heading", { name: "Dumbbell floor press" }),
+    main.getByRole("heading", { name: "डम्बल फ़्लोर प्रेस" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Log set" }).click();
-  await page.getByLabel("Reps", { exact: true }).fill("9");
-  await page.getByRole("button", { name: "Confirm set" }).dblclick();
-  await expect(main.getByText("1 of 3 sets logged")).toBeVisible();
+  await page.getByRole("button", { name: "सेट दर्ज करें" }).click();
+  await page.getByLabel("दोहराव", { exact: true }).fill("9");
+  await page.getByRole("button", { name: "सेट की पुष्टि करें" }).dblclick();
+  await expect(main.getByText("3 में से 1 सेट दर्ज हैं")).toBeVisible();
   await expect(main.getByText("1:30", { exact: true })).toBeVisible();
   await expect(
-    main.getByRole("status").filter({ hasText: "Rest timer running" }),
+    main.getByRole("status").filter({ hasText: "आराम का टाइमर चल रहा है" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Today" }).click();
-  await page.getByRole("link", { name: "Resume workout" }).click();
-  await expect(main.getByText("1 of 3 sets logged")).toBeVisible();
-  await page.getByRole("button", { name: "End workout" }).click();
-  await page.getByRole("button", { name: "Confirm end" }).click();
-  await expect(heading("Summary")).toBeVisible();
-  await expect(main.getByText("9 reps")).toBeVisible();
-  await nav.getByRole("link", { name: "History" }).click();
-  await expect(heading("History")).toBeVisible();
+  await page.getByRole("link", { name: "आज" }).click();
+  await page.getByRole("link", { name: "वर्कआउट फिर शुरू करें" }).click();
+  await expect(main.getByText("3 में से 1 सेट दर्ज हैं")).toBeVisible();
+  await page.getByRole("button", { name: "वर्कआउट खत्म करें" }).click();
+  await page.getByRole("button", { name: "खत्म करने की पुष्टि करें" }).click();
+  await expect(heading("सारांश")).toBeVisible();
+  await expect(main.getByText("9 दोहराव")).toBeVisible();
+  await nav.getByRole("link", { name: "वर्कआउट इतिहास" }).click();
+  await expect(heading("वर्कआउट इतिहास")).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: "पिछले वर्कआउट", level: 2 }),
+  ).toBeVisible();
   await page
-    .getByRole("button", { name: "Correct dumbbell floor press" })
+    .getByRole("button", { name: "डम्बल फ़्लोर प्रेस की एंट्री ठीक करें" })
     .click();
-  await page.getByLabel("Reps", { exact: true }).fill("10");
-  await page.getByRole("button", { name: "Save correction" }).click();
-  await expect(main.getByText("10 reps").first()).toBeVisible();
-  await nav.getByRole("link", { name: "Settings" }).click();
-  await expect(heading("Settings")).toBeVisible();
-  await expect(page.getByLabel("Language")).toHaveValue("hi-IN");
-  await page.getByRole("button", { name: "Clear demo data" }).click();
-  await page.getByRole("button", { name: "Confirm clear" }).click();
-  await nav.getByRole("link", { name: "History" }).click();
+  await page.getByLabel("दोहराव", { exact: true }).fill("10");
+  await page.getByRole("button", { name: "सुधार सेव करें" }).click();
+  await expect(main.getByText("10 दोहराव").first()).toBeVisible();
+  await nav.getByRole("link", { name: "सेटिंग्स" }).click();
+  await expect(heading("सेटिंग्स")).toBeVisible();
+  await expect(
+    page.getByRole("combobox", { name: "भाषा", exact: true }),
+  ).toHaveValue("hi-IN");
+  await page.getByRole("button", { name: "डेमो का डेटा मिटाएँ" }).click();
+  await page.getByRole("button", { name: "मिटाने की पुष्टि करें" }).click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("link", { name: "History" })
+    .click();
   await expect(main.getByText("No workouts yet")).toBeVisible();
 });
 
@@ -214,7 +224,7 @@ test("editing the training week preserves the workout in progress", async ({
   await expect(
     week.getByRole("listitem").filter({ hasText: "Fri" }),
   ).toContainText("Rest");
-  await expect(page.getByText("30 min", { exact: true })).toBeVisible();
+  await expect(page.getByText("30 min target", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Resume workout" }).click();
   await expect(page.getByRole("heading", { name: "Leg press" })).toBeVisible();
   await expect(page.getByText("1 of 3 sets logged")).toBeVisible();
